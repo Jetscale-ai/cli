@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,13 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/build-cli.ym
 TEXT = WORKFLOW.read_text()
 SANDBOX = "Generate, test, and package in isolated offline sandbox"
 VALIDATE = "Validate sandbox package on trusted host"
+FIXTURE_TOOLCHAIN = "go1.26.11"
+
+
+def pinned_toolchain():
+    pins = re.findall(r"^toolchain (go[0-9]+\.[0-9]+\.[0-9]+)$", (WORKFLOW.parents[2] / "go.mod").read_text(), re.MULTILINE)
+    assert len(pins) == 1, "go.mod must pin exactly one patched toolchain"
+    return pins[0]
 
 
 def step(name):
@@ -48,7 +56,7 @@ class WorkflowTests(unittest.TestCase):
         (self.temp / "unstable-go/pkg/mod").mkdir(parents=True)
         (self.checkout / ".git").mkdir()
         (self.checkout / ".git/HEAD").write_text("trusted head\n")
-        (self.checkout / "go.mod").write_bytes(b"trusted module\n")
+        (self.checkout / "go.mod").write_bytes(f"trusted module\ntoolchain {FIXTURE_TOOLCHAIN}\n".encode())
         (self.checkout / "go.sum").write_bytes(b"trusted sums\n")
         previous = Path.cwd()
         os.chdir(self.checkout)
@@ -96,7 +104,7 @@ class WorkflowTests(unittest.TestCase):
             "binary_sha256": digest(self.data["jetscale-unstable"]),
             "go_mod_sha256": digest((self.checkout / "go.mod").read_bytes()),
             "go_sum_sha256": digest((self.checkout / "go.sum").read_bytes()),
-            "generator_version": "v2.6.0", "go_version": "go version go1.25.8 linux/amd64",
+            "generator_version": "v2.6.0", "go_version": f"go version {FIXTURE_TOOLCHAIN} linux/amd64",
             "platform": "linux/amd64", "channel": "unstable", "source_dirty": True,
             "binary_version": "0.0.0-unstable.200.3",
             "source_sha256": "d" * 64, "generated_client_sha256": "e" * 64,
@@ -140,7 +148,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((work / ".git/HEAD").read_text(), "trusted head\n")
         self.assertNotEqual((work / "go.mod").stat().st_ino, (self.checkout / "go.mod").stat().st_ino)
         (work / "go.mod").write_text("sandbox edit")
-        self.assertEqual((self.checkout / "go.mod").read_bytes(), b"trusted module\n")
+        self.assertEqual((self.checkout / "go.mod").read_bytes(), f"trusted module\ntoolchain {FIXTURE_TOOLCHAIN}\n".encode())
         self.assertTrue((self.temp / "unstable-output").is_dir())
         self.assertFalse((self.temp / "unstable-output/package").exists())
         self.assertFalse((self.temp / "unstable-package").exists())
@@ -354,6 +362,15 @@ class WorkflowTests(unittest.TestCase):
         (self.package / "provenance.json").write_bytes(b" " * (16384 + 1))
         self.assert_rejected()
 
+    def test_every_workflow_builds_with_the_go_mod_toolchain(self):
+        version = pinned_toolchain().removeprefix("go")
+        for workflow in sorted(WORKFLOW.parent.glob("*.y*ml")):
+            text = workflow.read_text()
+            for pinned in re.findall(r"go-version:\s*['\"]?([0-9][^'\"\s]*)", text):
+                self.assertEqual(pinned, version, workflow.name)
+            for image in re.findall(r"golang:([0-9][^\s-]*)", text):
+                self.assertEqual(image, version, workflow.name)
+
     def test_ordering_prefetch_and_publication_contract(self):
         names = [line.removeprefix("      - name: ") for line in TEXT.splitlines() if line.startswith("      - name: ")]
         ordered = [
@@ -363,10 +380,11 @@ class WorkflowTests(unittest.TestCase):
             "Publish immutable CLI build artifact",
         ]
         self.assertEqual([names.index(name) for name in ordered], sorted(names.index(name) for name in ordered))
-        self.assertIn("go-version: '1.25.8'", step("Set up Go"))
+        toolchain = pinned_toolchain()
+        self.assertIn(f"go-version: '{toolchain.removeprefix('go')}'", step("Set up Go"))
         self.assertIn("cache: false", step("Set up Go"))
         prefetch = step(ordered[1])
-        for text in ("go mod download", "oapi-codegen@v2.6.0 --version", "FROM golang:1.25.8-bookworm",
+        for text in ("go mod download", "oapi-codegen@v2.6.0 --version", f"FROM golang:{toolchain.removeprefix('go')}-bookworm",
                      'GOPATH="${RUNNER_TEMP}/unstable-go"', "--no-install-recommends python3"):
             self.assertIn(text, prefetch)
         recheck = step(ordered[-2])

@@ -497,7 +497,7 @@ Actions-read token; the later sandbox does not protect against untrusted host
 verifier code.
 
 Processing/generation/tests/packaging remain inside the network-disabled Docker
-sandbox based on `golang:1.25.8-bookworm`. Packaging builds only Linux amd64 and
+sandbox based on `golang:1.26.11-bookworm`. Packaging builds only Linux amd64 and
 checks offline JSON version metadata and help. The untouched trusted host
 validates package hashes and provenance without executing the binary, rechecks
 producer evidence, and uploads the immutable

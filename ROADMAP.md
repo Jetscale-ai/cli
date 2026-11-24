@@ -252,7 +252,7 @@ The single receiver is `.github/workflows/build-cli.yml` (renamed from
 3. Prefetch pinned tools and locked dependencies on the trusted host, then run
    `processSpec`, `generateClient` (no tidy), unchanged-module checks,
    race-enabled Go tests, Mage tests, `go vet`, and packaging in a
-   network-disabled `golang:1.25.8-bookworm` Docker sandbox. Packaging includes
+   network-disabled `golang:1.26.11-bookworm` Docker sandbox. Packaging includes
    offline version/help checks, not runtime API calls. Generation alone uses
    `GOPROXY=file:///modules/cache/download` for pinned `go run` metadata lookup,
    with no network fallback; other phases use `GOPROXY=off`, and Docker retains
