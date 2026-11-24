@@ -32,8 +32,12 @@ review and commit. This is separate from CI publication activation.
 - Canonical and Cursor/Claude projections are generated, not vendored source.
   Refresh and validation instructions live in the
   [workspace guide](.agents/README.md).
-- No agent commit/push/tag authority, application access, schema refresh,
-  publisher activation, or dependency on Governance at binary runtime is added.
+- Agents may commit and push to a non-main branch only through an attended human
+  request, a repository's designated unstable-autonomy contract, or a
+  human-approved standing automation (Governance AGENTS.md §4.A, Authorized Ref
+  Movement). Merging to `main`, tags, and releases stay human-only. This work
+  package adds no application access, schema refresh, publisher activation, or
+  dependency on Governance at binary runtime.
 
 **Exit criteria:** Re-governing preserves local instructions and the manifest,
 managed links resolve with the sibling checkout present, and a second run leaves
@@ -345,9 +349,11 @@ parity.
 
 The checked-in schema and regenerated bindings now include custom regeneration
 (including streaming), `excluded_source_keys`, operation list/detail, and
-operation-bound FOCUS source inspection/rows. Cobra wiring for those workflows
-remains pending. Existing AWS-sourced `show` is not inspection of a multi-cloud
-regeneration run; do not claim dashboard parity.
+operation-bound FOCUS source inspection/rows. Cobra wires non-streaming
+regeneration with per-run `--exclude-source`, source listing and source
+inspection; streaming regeneration and operation list/detail remain pending.
+Existing AWS-sourced `show` is not inspection of a multi-cloud regeneration run;
+do not claim dashboard parity.
 
 **Exit criteria:** Preserve tested AWS read behavior; wire the generated
 multi-cloud regeneration/inspection contracts into explicitly authorized

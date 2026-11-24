@@ -230,9 +230,15 @@ Known gaps:
   and test-executable naming failures; the repairs await native CI confirmation.
   See the [validation record](docs/local-dev.md#credential-free-validation) for
   local checks and the failing CI run.
-- The refreshed schema and generated bindings include custom recommendation
-  regeneration, `excluded_source_keys`, and operation inspection. Their Cobra
-  commands remain pending, as do `analyze` and `plan`.
+- `recommendations regenerate` overwrites the existing recommendation in place
+  on success, keeping the same UUID and version; it does not create a new
+  version. Capture each completed result and its evidence before the next
+  successful run replaces them. Per-run `--exclude-source` keys, including
+  `focus-cost-attribution`, use the generated request. Backend source validation
+  and superuser authorization remain authoritative. Dedicated
+  operation-inspection commands, `analyze` and `plan` remain pending; use `api`
+  for supported operation reads. See the
+  [regeneration examples](docs/resource-commands.md#recommendation-regeneration).
 - Credential-free generation, contract, and serialization tests can be
   automated; they neither prove semantic E2E behavior nor authorize regeneration
   calls.
@@ -244,16 +250,18 @@ See [ROADMAP.md](ROADMAP.md) for work packages and exit criteria.
 ```text
 Core commands (noun-verb; get also answers to show and view)
   jetscale auth login|logout|whoami|status
-  jetscale companies list|get|create
+  jetscale companies list|ids|get|create
   jetscale business-units list|get|create          # alias: bu
   jetscale accounts list|get|link|status|wait|use|current
   jetscale recommendations list|get|sources|inspect|regenerate   # alias: recs
   jetscale cost-sources list|get|create|validate|enable
   jetscale feature-flags list|get|set              # --root | --company [--business-unit|--account]
+  jetscale company-settings get|ensure
+  jetscale users get|ensure-superuser
 
 Billing commands
   jetscale plans list|get
-  jetscale licenses list|get
+  jetscale licenses list|get|ensure-capacity
 
 Additional commands
   jetscale api <path> [-X METHOD] [-f k=v] [-F k=v] [--input FILE] [--paginate]
@@ -270,7 +278,15 @@ already exists (unchanged) or drift and never change a drifted resource,
 them, secrets only through `--credential-file`, errors with a `Try:` line and a
 `transient` flag, and exit codes 0 ok, 1 failure or uncertain write, 2 usage, 3
 not found, 4 conflict, 5 forbidden or unconfirmed, 6 timeout, 7 drift.
-`--company` defaults to `config set company`.
+`--company` normally defaults to `config set company`; `users ensure-superuser`
+requires an explicit selector on the current invocation.
+
+For count-backed company-ID inspection, known non-secret company settings,
+quota-only seat growth and optional HTTP/page caps, see
+[Reconciliation Primitives](docs/reconciliation-primitives.md). For
+company-linked platform-wide superadmin invitations/promotions and pending
+signup handling, see [User Reconciliation](docs/users.md). These commands do not
+perform SSO, configure WorkOS or authorize Stack runtime execution.
 
 The older `prepare basics` and `flags show|plan|apply --profile` commands remain
 for the published basics and flags lanes but are hidden from help; use
