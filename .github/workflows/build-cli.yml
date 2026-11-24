@@ -127,7 +127,7 @@ jobs:
           go mod download
           go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0 --version
           docker build --pull --tag "unstable-cli-sandbox:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" - <<'DOCKERFILE'
-          FROM golang:1.26.11-bookworm
+          FROM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
           RUN apt-get -o Acquire::Retries=0 update && \
               apt-get -o Acquire::Retries=0 install -y --no-install-recommends python3 && \
               rm -rf /var/lib/apt/lists/*

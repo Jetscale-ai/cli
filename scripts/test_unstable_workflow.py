@@ -22,6 +22,7 @@ TEXT = WORKFLOW.read_text()
 SANDBOX = "Generate, test, and package in isolated offline sandbox"
 VALIDATE = "Validate sandbox package on trusted host"
 FIXTURE_TOOLCHAIN = "go1.26.11"
+SANDBOX_IMAGE_DIGEST = "sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52"
 
 
 def pinned_toolchain():
@@ -370,6 +371,8 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(pinned, version, workflow.name)
             for image in re.findall(r"golang:([0-9][^\s-]*)", text):
                 self.assertEqual(image, version, workflow.name)
+            for ref in re.findall(r"golang:[^\s'\"]+", text):
+                self.assertRegex(ref, r"@sha256:[0-9a-f]{64}$", f"{workflow.name}: pin {ref} by digest")
 
     def test_ordering_prefetch_and_publication_contract(self):
         names = [line.removeprefix("      - name: ") for line in TEXT.splitlines() if line.startswith("      - name: ")]
@@ -383,6 +386,7 @@ class WorkflowTests(unittest.TestCase):
         toolchain = pinned_toolchain()
         self.assertIn(f"go-version: '{toolchain.removeprefix('go')}'", step("Set up Go"))
         self.assertIn("cache: false", step("Set up Go"))
+        self.assertIn(f"FROM golang:{toolchain.removeprefix('go')}-bookworm@{SANDBOX_IMAGE_DIGEST}\n", step("Fetch pinned tools, image, and locked dependencies"))
         prefetch = step(ordered[1])
         for text in ("go mod download", "oapi-codegen@v2.6.0 --version", f"FROM golang:{toolchain.removeprefix('go')}-bookworm",
                      'GOPATH="${RUNNER_TEMP}/unstable-go"', "--no-install-recommends python3"):
