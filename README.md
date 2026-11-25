@@ -429,7 +429,7 @@ trusted source: the host verifier runs with a Backend Actions-read token before
 the generation sandbox starts.
 
 After trusted tool/dependency prefetch, a network-disabled Docker sandbox based
-on `golang:1.25.8-bookworm` runs `processSpec`, `generateClient` (no tidy),
+on `golang:1.26.11-bookworm` runs `processSpec`, `generateClient` (no tidy),
 module-file checks, race-enabled Go tests, Mage tests, `go vet`, and packaging.
 Only generation uses `GOPROXY=file:///modules/cache/download` for pinned
 `go run` metadata lookup from the read-only prefetched cache, with no network

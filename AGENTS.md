@@ -559,7 +559,7 @@ live channel does not make it a stable release or authorize production access.
    in `scripts/test_*.py`. The scripts retain their names but support both
    lanes. After trusted prefetch, run `processSpec`, pinned `generateClient` (no
    tidy), unchanged `go.mod`/`go.sum` checks, race-enabled Go tests, Mage tests,
-   `go vet`, and packaging inside the network-disabled `golang:1.25.8-bookworm`
+   `go vet`, and packaging inside the network-disabled `golang:1.26.11-bookworm`
    sandbox. Packaging verifies offline JSON version metadata and help. The
    untouched trusted host must validate the exact bounded regular package files,
    reject links/unexpected members, verify checksums and provenance, and recheck
