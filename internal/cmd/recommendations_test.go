@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Jetscale-ai/cli/internal/api"
 )
 
 func TestRegenerateHelpDescribesInPlaceOverwriteOffline(t *testing.T) {
@@ -430,5 +433,238 @@ func assertAccountRecommendationList(t *testing.T, f *fakeBackend, endpoint stri
 	}
 	if f.count("GET /api/v2/cloud/custom-recommendations/latest") != 0 {
 		t.Fatal("list must stay on the per-account route")
+	}
+}
+
+const (
+	readRecommendationID        = "3f2c0a6e-0000-4000-8000-000000000000"
+	readMissingRecommendationID = "9c1d2e3f-0000-4000-8000-000000000001"
+	readRecommendationPath      = "/api/v2/cloud/custom-recommendations/"
+)
+
+func TestRecommendationsGetPrintsOnlyProjectedFields(t *testing.T) {
+	f, server := newFakeBackend(t)
+	const endpoint = "GET " + readRecommendationPath + readRecommendationID
+	body := map[string]any{
+		"freshness_status":          "CURRENT",
+		"stale_at":                  "2026-04-01T00:00:00Z",
+		"resource_version_id":       "77777777-7777-4777-8777-777777777777",
+		"user_instructions":         "private operator text",
+		"generation_context":        map[string]any{"prompt": "private prompt"},
+		"evidence_packet":           map[string]any{"rows": []any{"private row"}},
+		"stale_resource_version_id": "88888888-8888-4888-8888-888888888888",
+	}
+	for _, field := range api.RecommendationFields {
+		if _, set := body[field]; !set {
+			body[field] = "value-of-" + field
+		}
+	}
+	f.on(endpoint, func(*http.Request, []byte) (int, any) { return item(body) })
+
+	stdout, stderr, code := run(t, server, "-o", "json", "recommendations", "get", readRecommendationID)
+	if code != 0 {
+		t.Fatalf("get failed: %d %s %s", code, stdout, stderr)
+	}
+	got := decode(t, stdout).(map[string]any)
+	if len(got) != len(api.RecommendationFields) {
+		t.Errorf("get must print exactly the %d projected fields, got %d: %s", len(api.RecommendationFields), len(got), stdout)
+	}
+	for _, field := range api.RecommendationFields {
+		if !reflect.DeepEqual(got[field], body[field]) {
+			t.Errorf("%s: got %#v, want %#v", field, got[field], body[field])
+		}
+	}
+	for _, field := range []string{"freshness_status", "stale_at", "resource_version_id"} {
+		if got[field] != body[field] {
+			t.Errorf("get must print %s: got %#v", field, got[field])
+		}
+	}
+	for _, field := range []string{"user_instructions", "generation_context", "evidence_packet", "stale_resource_version_id"} {
+		if _, leaked := got[field]; leaked {
+			t.Errorf("%s is not a projected field and must not be printed: %s", field, stdout)
+		}
+	}
+	if strings.Contains(stdout, "private") {
+		t.Errorf("unprojected content leaked into output: %s", stdout)
+	}
+	if f.count(endpoint) != 1 {
+		t.Fatalf("get must read once, got %d", f.count(endpoint))
+	}
+}
+
+func TestRecommendationReadsMissingResourceExitNotFoundWithoutRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		route string
+	}{
+		{"get", []string{"get", readRecommendationID}, "GET " + readRecommendationPath + readRecommendationID},
+		{"sources", []string{"sources", readRecommendationID}, "GET " + readRecommendationPath + readRecommendationID + "/sources"},
+		{
+			"inspect missing source",
+			[]string{"inspect", readRecommendationID, "no-such-source"},
+			"GET " + readRecommendationPath + readRecommendationID + "/sources/no-such-source/inspection",
+		},
+		{
+			"inspect missing recommendation",
+			[]string{"inspect", readMissingRecommendationID, "focus-cost-attribution"},
+			"GET " + readRecommendationPath + readMissingRecommendationID + "/sources/focus-cost-attribution/inspection",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, server := newFakeBackend(t)
+			f.on(tc.route, func(*http.Request, []byte) (int, any) { return backendError(http.StatusNotFound, "NOT_FOUND") })
+			stdout, stderr, code := run(t, server, append([]string{"-o", "json", "recommendations"}, tc.args...)...)
+			if code != ExitNotFound {
+				t.Fatalf("a Backend 404 must exit %d: %d %s %s", ExitNotFound, code, stdout, stderr)
+			}
+			body := decode(t, stdout).(map[string]any)["error"].(map[string]any)
+			if body["reason"] != "not_found" || body["status"] != float64(http.StatusNotFound) || body["transient"] != false {
+				t.Errorf("404 must report a permanent not_found: %v", body)
+			}
+			if strings.Contains(stdout+stderr, "internal detail") {
+				t.Errorf("Backend causes leaked into output: %s %s", stdout, stderr)
+			}
+			if f.count(tc.route) != 1 {
+				t.Errorf("a 404 must not be retried: %d requests to %s", f.count(tc.route), tc.route)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if len(f.requests) != 1 {
+				t.Errorf("only the addressed read may reach the Backend: %v", f.requests)
+			}
+		})
+	}
+}
+
+func TestRecommendationsSourcesEmptyListIsExplicit(t *testing.T) {
+	f, server := newFakeBackend(t)
+	const endpoint = "GET " + readRecommendationPath + readRecommendationID + "/sources"
+	f.on(endpoint, func(*http.Request, []byte) (int, any) { return list() })
+
+	stdout, stderr, code := run(t, server, "recommendations", "sources", readRecommendationID)
+	if code != 0 || !strings.Contains(stdout, "No sources found.") {
+		t.Fatalf("empty table must say so and exit 0: %d %q %q", code, stdout, stderr)
+	}
+	stdout, stderr, code = run(t, server, "-o", "json", "recommendations", "sources", readRecommendationID)
+	if code != 0 || strings.TrimSpace(stdout) != "[]" {
+		t.Fatalf("empty JSON must be [] and exit 0: %d %q %q", code, stdout, stderr)
+	}
+	if f.count(endpoint) != 2 {
+		t.Fatalf("each invocation must read once, got %d", f.count(endpoint))
+	}
+}
+
+func recommendationSourcesBackend(t *testing.T) (*fakeBackend, *httptest.Server, string) {
+	t.Helper()
+	f, server := newFakeBackend(t)
+	const endpoint = "GET " + readRecommendationPath + readRecommendationID + "/sources"
+	f.on(endpoint, func(*http.Request, []byte) (int, any) {
+		return list(
+			map[string]any{"source_key": "focus-cost-attribution", "status": "available"},
+			map[string]any{"source_key": "resource-inventory", "status": "unavailable"},
+			map[string]any{"status": "unknown"},
+		)
+	})
+	return f, server, endpoint
+}
+
+func TestRecommendationsSourcesQuietPrintsOnlySourceKeys(t *testing.T) {
+	f, server, endpoint := recommendationSourcesBackend(t)
+	stdout, stderr, code := run(t, server, "recommendations", "sources", readRecommendationID, "-q")
+	if code != 0 {
+		t.Fatalf("quiet sources failed: %d %s %s", code, stdout, stderr)
+	}
+	if want := "focus-cost-attribution\nresource-inventory\n"; stdout != want {
+		t.Fatalf("-q must print only source_key values, one per line: got %q, want %q", stdout, want)
+	}
+	if f.count(endpoint) != 1 {
+		t.Fatalf("sources must read once, got %d", f.count(endpoint))
+	}
+}
+
+func TestRecommendationsSourcesPrintsSourceObjects(t *testing.T) {
+	_, server, _ := recommendationSourcesBackend(t)
+	stdout, stderr, code := run(t, server, "-o", "json", "recommendations", "sources", readRecommendationID)
+	if code != 0 {
+		t.Fatalf("json sources failed: %d %s %s", code, stdout, stderr)
+	}
+	rows, ok := decode(t, stdout).([]any)
+	if !ok || len(rows) != 3 {
+		t.Fatalf("JSON must be an array with one object per source: %s", stdout)
+	}
+	for i, want := range []map[string]any{
+		{"source_key": "focus-cost-attribution", "status": "available"},
+		{"source_key": "resource-inventory", "status": "unavailable"},
+		{"status": "unknown"},
+	} {
+		if got := rows[i].(map[string]any); !reflect.DeepEqual(got, want) {
+			t.Errorf("source %d: got %v, want %v", i, got, want)
+		}
+	}
+
+	table, stderr, code := run(t, server, "recommendations", "sources", readRecommendationID)
+	if code != 0 {
+		t.Fatalf("table sources failed: %d %s %s", code, table, stderr)
+	}
+	for _, text := range []string{"SOURCE", "STATUS", "focus-cost-attribution", "available", "resource-inventory", "unavailable"} {
+		if !strings.Contains(table, text) {
+			t.Errorf("table missing %q: %s", text, table)
+		}
+	}
+}
+
+func TestRecommendationsInspectPrintsInspectionRecord(t *testing.T) {
+	f, server := newFakeBackend(t)
+	const endpoint = "GET " + readRecommendationPath + readRecommendationID + "/sources/focus-cost-attribution/inspection"
+	f.on(endpoint, func(*http.Request, []byte) (int, any) {
+		return item(map[string]any{
+			"source_key": "focus-cost-attribution",
+			"status":     "available",
+			"summary":    map[string]any{"row_count": 42, "currency": "USD"},
+		})
+	})
+	stdout, stderr, code := run(t, server, "-o", "json", "recommendations", "inspect", readRecommendationID, "focus-cost-attribution")
+	if code != 0 {
+		t.Fatalf("inspect failed: %d %s %s", code, stdout, stderr)
+	}
+	want := map[string]any{
+		"source_key": "focus-cost-attribution",
+		"status":     "available",
+		"summary":    map[string]any{"row_count": float64(42), "currency": "USD"},
+	}
+	if got := decode(t, stdout); !reflect.DeepEqual(got, want) {
+		t.Fatalf("inspect must print the inspection record unchanged: got %v, want %v", got, want)
+	}
+	if f.count(endpoint) != 1 {
+		t.Fatalf("inspect must read once, got %d", f.count(endpoint))
+	}
+}
+
+func TestRecommendationReadsRejectMissingArgumentsBeforeAccess(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"get without ID", []string{"get"}},
+		{"sources without ID", []string{"sources"}},
+		{"inspect without arguments", []string{"inspect"}},
+		{"inspect without source key", []string{"inspect", readRecommendationID}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, server := newFakeBackend(t)
+			stdout, stderr, code := run(t, server, append([]string{"-o", "json", "recommendations"}, tc.args...)...)
+			if code != ExitUsage {
+				t.Fatalf("missing arguments must exit %d: %d %s %s", ExitUsage, code, stdout, stderr)
+			}
+			if body := decode(t, stdout).(map[string]any)["error"].(map[string]any); body["reason"] != "usage" {
+				t.Errorf("missing arguments must report reason usage: %v", body)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if len(f.requests) != 0 {
+				t.Fatalf("missing arguments must not access the Backend: %v", f.requests)
+			}
+		})
 	}
 }
