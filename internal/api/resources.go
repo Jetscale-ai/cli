@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"sort"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Jetscale-ai/cli/internal/api/generated"
+	"github.com/Jetscale-ai/cli/internal/auth"
 	"github.com/google/uuid"
 )
 
@@ -22,10 +24,30 @@ import (
 // carry the Backend's stable identity but never its free-text causes.
 const (
 	resourcePageSize = 100
-	resourceMaxPages = 20
+	DefaultMaxPages  = 20
 	resourceMaxBody  = 4 << 20
 	resourceTimeout  = 15 * time.Second
 )
+
+type maxPagesKey struct{}
+
+// WithMaxPages narrows each paginated collection independently; it never
+// turns an incomplete collection into a successful partial result.
+func WithMaxPages(ctx context.Context, pages int) (context.Context, error) {
+	if pages < 1 || pages > DefaultMaxPages {
+		return nil, fmt.Errorf("--max-pages must be between 1 and %d", DefaultMaxPages)
+	}
+	return context.WithValue(ctx, maxPagesKey{}, pages), nil
+}
+
+func MaxPages(ctx context.Context) int {
+	if pages, ok := ctx.Value(maxPagesKey{}).(int); ok {
+		return pages
+	}
+	return DefaultMaxPages
+}
+
+var ErrPageBound = errors.New("collection exceeds the page bound; narrow the filter")
 
 // APIError is a definitive Backend rejection.
 type APIError struct {
@@ -46,7 +68,7 @@ func (e *APIError) Error() string {
 }
 
 // ErrUncertain marks a write whose outcome could not be observed (transport
-// failure or timeout after sending). Reconcile by reading; never resend.
+// failure, timeout, or server error). Reconcile by reading; never resend.
 var ErrUncertain = errors.New("write outcome uncertain")
 
 // ErrTransport marks a read that failed before any Backend answer.
@@ -145,6 +167,9 @@ func (c *Client) read(ctx context.Context, do call) (json.RawMessage, error) {
 	defer cancel()
 	response, err := do(ctx)
 	if err != nil || response == nil {
+		if errors.Is(err, auth.ErrHTTPRequestBound) {
+			return nil, auth.ErrHTTPRequestBound
+		}
 		if ctx.Err() != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("%w: %w", ErrTransport, context.DeadlineExceeded)
 		}
@@ -159,6 +184,9 @@ func (c *Client) write(ctx context.Context, do call) (json.RawMessage, error) {
 	defer cancel()
 	response, err := do(ctx)
 	if err != nil || response == nil {
+		if errors.Is(err, auth.ErrHTTPRequestBound) {
+			return nil, auth.ErrHTTPRequestBound
+		}
 		return nil, ErrUncertain
 	}
 	data, err := decodeResponse(response)
@@ -166,8 +194,8 @@ func (c *Client) write(ctx context.Context, do call) (json.RawMessage, error) {
 	if err != nil && !errors.As(err, &apiErr) {
 		return nil, ErrUncertain
 	}
-	// A gateway error may follow a request the Backend already received.
-	if apiErr != nil && (apiErr.Status == http.StatusBadGateway || apiErr.Status == http.StatusGatewayTimeout) {
+	// A server error may follow a write the Backend already committed.
+	if apiErr != nil && apiErr.Status >= http.StatusInternalServerError {
 		return nil, ErrUncertain
 	}
 	return data, err
@@ -264,10 +292,14 @@ type listCall func(context.Context, ...generated.RequestEditorFn) (*http.Respons
 // changes size mid-read, repeats an ID or exceeds the page bound fails rather
 // than returning a partial answer that could be mistaken for absence.
 func (c *Client) listAll(ctx context.Context, fetch listCall, filters map[string]string) ([]Record, error) {
+	return c.listAllPages(ctx, fetch, filters, false)
+}
+
+func (c *Client) listAllPages(ctx context.Context, fetch listCall, filters map[string]string, requireTotal bool) ([]Record, error) {
 	items := []Record{}
 	seen := map[string]bool{}
 	total := -1
-	for page := 0; page < resourceMaxPages; page++ {
+	for page := 0; page < MaxPages(ctx); page++ {
 		offset := page * resourcePageSize
 		body, err := c.read(ctx, func(ctx context.Context) (*http.Response, error) {
 			return fetch(ctx, listQuery(filters, offset))
@@ -281,10 +313,13 @@ func (c *Client) listAll(ctx context.Context, fetch listCall, filters map[string
 				Total *int `json:"total_count"`
 			} `json:"meta"`
 		}
-		if json.Unmarshal(body, &envelope) != nil || envelope.Data == nil {
+		if json.Unmarshal(body, &envelope) != nil || envelope.Data == nil || (requireTotal && envelope.Meta.Total == nil) {
 			return nil, ErrInvalidResponse
 		}
 		if envelope.Meta.Total != nil {
+			if *envelope.Meta.Total < 0 {
+				return nil, ErrInvalidResponse
+			}
 			if total >= 0 && total != *envelope.Meta.Total {
 				return nil, errors.New("collection changed while reading; retry the read")
 			}
@@ -298,7 +333,10 @@ func (c *Client) listAll(ctx context.Context, fetch listCall, filters map[string
 			seen[id] = true
 			items = append(items, item)
 		}
-		if total >= 0 && len(items) >= total {
+		if total >= 0 && len(items) > total {
+			return nil, ErrInvalidResponse
+		}
+		if total >= 0 && len(items) == total {
 			return items, nil
 		}
 		if len(envelope.Data) < resourcePageSize {
@@ -308,7 +346,7 @@ func (c *Client) listAll(ctx context.Context, fetch listCall, filters map[string
 			return items, nil
 		}
 	}
-	return nil, errors.New("collection exceeds the read bound; narrow the filter")
+	return nil, ErrPageBound
 }
 
 func listQuery(filters map[string]string, offset int) generated.RequestEditorFn {
@@ -366,8 +404,12 @@ func filterRecords(records []Record, keep func(Record) bool) []Record {
 	return out
 }
 
-// Actor reads the signed-in user from /auth/me.
+// Actor reads the signed-in user from /auth/me, or returns the user that
+// verified this command's sign-in when WithVerifiedActor supplied it.
 func (c *Client) Actor(ctx context.Context) (Record, error) {
+	if c.actor != nil {
+		return maps.Clone(c.actor), nil
+	}
 	body, err := c.read(ctx, func(ctx context.Context) (*http.Response, error) {
 		return c.gen.MeApiV2AuthMeGet(ctx)
 	})
@@ -420,6 +462,9 @@ func (c *Client) Raw(ctx context.Context, method, pathAndQuery string, body []by
 	}
 	response, err := base.Client.Do(request)
 	if err != nil {
+		if errors.Is(err, auth.ErrHTTPRequestBound) {
+			return RawResponse{}, auth.ErrHTTPRequestBound
+		}
 		if method != http.MethodGet {
 			return RawResponse{}, ErrUncertain
 		}
