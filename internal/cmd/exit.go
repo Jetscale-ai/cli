@@ -121,11 +121,14 @@ func defaultHint(root, cmd *cobra.Command, exit *ExitError) string {
 		path = cmd.CommandPath()
 	}
 	var notFound *api.NotFoundError
+	var focusUnavailable *focusDataUnavailableError
 	switch {
 	case exit.Reason == "usage":
 		return path + " --help"
 	case exit.Reason == "unauthenticated":
 		return name + " auth login"
+	case errors.As(exit, &focusUnavailable):
+		return fmt.Sprintf("check its FOCUS cost source with %s cost-sources list --company <company>, then %s accounts wait <account> --company <company> --for cost_focus", name, name)
 	case errors.As(exit, &notFound):
 		if list, ok := listCommands[notFound.Resource]; ok {
 			return name + " " + list
@@ -171,6 +174,16 @@ func minimumArgs(n int) cobra.PositionalArgs {
 	}
 }
 
+type focusDataUnavailableError struct {
+	err error
+}
+
+func (e *focusDataUnavailableError) Error() string {
+	return "FOCUS cost data is not available for this resource (HTTP 422, focus_data_unavailable)"
+}
+
+func (e *focusDataUnavailableError) Unwrap() error { return e.err }
+
 // apiExit maps API-layer failures onto the exit contract. Backend free text is
 // never echoed; only its stable error name and required permission.
 func apiExit(err error) error {
@@ -212,6 +225,7 @@ func apiExit(err error) error {
 			fields["required_permission"] = backend.RequiredPermission
 		}
 		code, reason := ExitFailure, "backend_rejected"
+		exitErr := err
 		switch {
 		case backend.Status == 401:
 			code, reason = ExitForbidden, "unauthenticated"
@@ -221,12 +235,14 @@ func apiExit(err error) error {
 			code, reason = ExitNotFound, "not_found"
 		case backend.Status == 409:
 			code, reason = ExitConflict, "conflict"
+		case backend.Status == 422 && backend.Name == "focus_data_unavailable":
+			exitErr = &focusDataUnavailableError{err: err}
 		case backend.Status >= 500:
 			reason = "backend_error"
 		}
 		// Writes turn 502/504 into outcome_uncertain, so these are safe to repeat.
 		transient := backend.Status == 429 || backend.Status == 502 || backend.Status == 503 || backend.Status == 504
-		return &ExitError{Code: code, Reason: reason, Err: err, Fields: fields, Transient: transient}
+		return &ExitError{Code: code, Reason: reason, Err: exitErr, Fields: fields, Transient: transient}
 	case errors.Is(err, context.DeadlineExceeded):
 		return &ExitError{Code: ExitTimeout, Reason: "timeout", Err: err, Transient: true}
 	case errors.Is(err, api.ErrTransport):
