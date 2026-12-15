@@ -65,8 +65,9 @@ repos:
     hooks:
       - id: golangci-lint-full
         name: golangci-lint
-        # Keep package loading compatible with the cached Go 1.25-built linter.
-        entry: env GOTOOLCHAIN=go1.25.8 golangci-lint run
+        # Build the cached linter and load packages with the go.mod toolchain.
+        language_version: 1.26.11
+        entry: env GOTOOLCHAIN=go1.26.11 golangci-lint run
 
   - repo: local
     hooks:

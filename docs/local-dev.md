@@ -497,8 +497,8 @@ Actions-read token; the later sandbox does not protect against untrusted host
 verifier code.
 
 Processing/generation/tests/packaging remain inside the network-disabled Docker
-sandbox based on `golang:1.25.8-bookworm`. Packaging builds only Linux amd64 and
-checks offline JSON version metadata and help. The untouched trusted host
+sandbox based on `golang:1.26.11-bookworm`. Packaging builds only Linux amd64
+and checks offline JSON version metadata and help. The untouched trusted host
 validates package hashes and provenance without executing the binary, rechecks
 producer evidence, and uploads the immutable
 `<binary>-linux-amd64-<cli_run_id>-<attempt>` with 14-day retention and
@@ -573,13 +573,14 @@ passed to generation, tests, or the packaged binary.
 
 ## Credential-free validation
 
-The pre-commit lint hook pins `GOTOOLCHAIN=go1.25.8` internally so normal
-commits do not load Go 1.26 packages into the cached Go 1.25-built linter. The
-pinned toolchain must be installed or downloadable through Go's normal toolchain
-resolution. This does not change the shell's Go version or pin other commands;
-use `GOTOOLCHAIN=go1.25.8 mage lint` with a Go 1.25-built standalone linter. The
-Go validation commands listed below were also run with that explicit toolchain
-selection.
+The pre-commit lint hook builds its cached linter with Go 1.26.11
+(`language_version`) and runs it with `GOTOOLCHAIN=go1.26.11`, matching the
+`toolchain` line in `go.mod`, so the linter never loads packages from a newer Go
+than it was built with. The pinned toolchain must be installed or downloadable
+through Go's normal toolchain resolution. This does not change the shell's Go
+version or pin other commands; use `GOTOOLCHAIN=go1.26.11 mage lint` with a
+standalone linter built with Go 1.26 or later. The dated validation records
+below predate the Go 1.26.11 move and were run with Go 1.25.8.
 
 **Final local validation (2026-09-14, observed in the parent session): PASSED.**
 The completed broader rerun includes:
