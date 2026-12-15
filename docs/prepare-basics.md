@@ -237,6 +237,9 @@ Accepted scalar settings in each supported scope:
 | `enable_caching`             | `boolean`    | `true` only        |
 | `recommendation_temperature` | `number`     | Number in `[0, 1]` |
 
+`enable_langfuse` is no longer accepted; Langfuse comes from the deployment's
+`JETSCALE_VENDOR_LOCKS`.
+
 The manifest supplies a scalar, not Backend's nested `{"value": ...}` envelope;
 the client constructs that envelope. Secret/model-routing/auth/debug settings,
 objects, extra setting metadata, wrong types and generic overrides are excluded.
