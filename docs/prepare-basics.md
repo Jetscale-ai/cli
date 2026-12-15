@@ -234,7 +234,6 @@ Accepted scalar settings in each supported scope:
 
 | Key                          | `value_type` | `value`            |
 | ---------------------------- | ------------ | ------------------ |
-| `enable_langfuse`            | `boolean`    | `true` only        |
 | `enable_caching`             | `boolean`    | `true` only        |
 | `recommendation_temperature` | `number`     | Number in `[0, 1]` |
 

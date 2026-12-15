@@ -668,6 +668,12 @@ func TestPrepareBasicsRejectsUnsupportedManifestBeforeRequests(t *testing.T) {
 		func(m *BasicsManifest) {
 			m.Settings.Root = map[string]BasicsSetting{"enable_caching": {ValueType: "boolean", Value: json.RawMessage(`false`)}}
 		},
+		func(m *BasicsManifest) {
+			m.Settings.Root = map[string]BasicsSetting{"enable_langfuse": {ValueType: "boolean", Value: json.RawMessage(`true`)}}
+		},
+		func(m *BasicsManifest) {
+			m.Settings.Company = map[string]BasicsSetting{"enable_langfuse": {ValueType: "boolean", Value: json.RawMessage(`true`)}}
+		},
 	} {
 		f := newBasicsFixture()
 		m := basicsTestManifest()
@@ -691,6 +697,40 @@ func TestPrepareBasicsRejectsUnsupportedManifestBeforeRequests(t *testing.T) {
 	data = []byte(strings.Replace(string(data), `"business_unit":{`, `"business_unit":{"id":"synthetic-secret",`, 1))
 	if err := json.Unmarshal(data, &m); err == nil || strings.Contains(err.Error(), "synthetic") {
 		t.Fatalf("unknown field not safely rejected: %v", err)
+	}
+}
+
+// enable_langfuse is no longer a Backend setting (Langfuse is gated by
+// JETSCALE_VENDOR_LOCKS), so the manifest must reject it as an unknown key.
+func TestPrepareBasicsRejectsRetiredEnableLangfuseSetting(t *testing.T) {
+	for _, scope := range []string{"root", "company", "business_unit"} {
+		t.Run(scope, func(t *testing.T) {
+			f := newBasicsFixture()
+			m := basicsTestManifest()
+			setting := map[string]BasicsSetting{"enable_langfuse": {ValueType: "boolean", Value: json.RawMessage(`true`)}}
+			switch scope {
+			case "root":
+				m.Settings.Root = setting
+			case "company":
+				m.Settings.Company = setting
+			case "business_unit":
+				m.Settings.BusinessUnit = setting
+			}
+			client, closeServer := f.serve(t)
+			r, err := client.PrepareBasics(context.Background(), m, true)
+			closeServer()
+			if err != nil || len(f.reads) != 0 || len(f.writes) != 0 {
+				t.Fatalf("retired setting executed: %+v %v", r, err)
+			}
+			want := BasicsBlocker{Resource: "setting", Scope: scope, Reason: "unsupported_key_type_or_value"}
+			found := false
+			for _, b := range r.Blockers {
+				found = found || b == want
+			}
+			if !found {
+				t.Fatalf("enable_langfuse not rejected as unsupported in %s: %+v", scope, r.Blockers)
+			}
+		})
 	}
 }
 
