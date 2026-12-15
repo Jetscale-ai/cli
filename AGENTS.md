@@ -19,8 +19,8 @@ unratified.
 > **Proposed amendment (2026-09-14):** Channel strategy, compatibility metadata,
 > verification scope, and the artifact-only publication contract below require
 > human review and commit before becoming effective. This draft does not ratify
-> itself, activate CI, or widen the agent commit/push/tag ban. Existing ratified
-> law remains in force. Work packages and exit criteria are in
+> itself, activate CI, or authorize agents to merge, tag, or release. Existing
+> ratified law remains in force. Work packages and exit criteria are in
 > [ROADMAP.md](ROADMAP.md).
 
 ## 0. Situational Awareness (Required Context)
@@ -41,7 +41,8 @@ The manifest selects `baseline`, `go-service`, and `terminal`, plus the
 Governance-owned `gha-workflow-naming` skill. `terminal-ux` covers the ordinary
 Cobra command surface; `tui-design` is available only for future
 persistent-screen interfaces. No custom save wrapper is introduced: use
-universal `save` guidance subject to CLI's human-only commit/push/tag boundary.
+universal `save` guidance subject to the Authorized Ref Movement red line below.
+Merging to `main`, tags, and releases stay human-only.
 
 The management integration is materialized locally; this documentation amendment
 still requires human review and commit (SOC 2 CC8.1). It does not activate the
@@ -50,7 +51,12 @@ See the [refresh procedure](.agents/README.md#refresh-from-governance).
 
 ### Universal Red Lines (Excerpt)
 
-- Agents must never execute commits, pushes, or tags.
+- **Authorized Ref Movement:** Agents may commit and push to a non-main branch
+  and open a pull request only through an attended human request, a repository's
+  designated unstable-autonomy contract, or a human-approved standing
+  automation. Manual human execution remains the default outside those paths.
+  Branch state alone grants nothing. Merging to `main`, tags, and releases stay
+  human-only. (Governance AGENTS.md §4.A.)
 - Agents must never output, log, or persist secrets.
 - Agents must never impersonate humans.
 
@@ -153,37 +159,215 @@ functionality or authorize publication.
 
 ### Proposed Stack-mediated temporary CLI authentication
 
-**Status:** Proposed, not active. **Owner:** CLI Engineering and Jetscale
-Platform Governance. **Proposed:** 2026-10-13. **Rationale:** attributable,
+**Status:** Accepted. **Accepted:** 2026-11-14 by Paul Cuciureanu. **Owner:**
+CLI Engineering and Jetscale Platform Governance. **Rationale:** attributable,
 bounded non-secret setup without captured credentials (SOC 2 CC6.1 and CC8.1).
+The section heading retains its historical name for publication-parser and link
+compatibility; this status governs the original grant, not later proposals.
 
-Source implements `--login EMAIL --password-stdin`, `prepare basics` and
-`flags show|plan|apply`. This proposes only Stack-mediated execution against
-`https://unstable.jetscale.ai` as `devops+unstable@jetscale.ai`. Only a
-qualified Stack wrapper may resolve
+**2026-11-16 amendment:** `sso_bootstrap` is accepted upon human review and
+commit of this text. **Rationale:** SOC 2 CC6.1/CC8.1; provision web/MCP SSO
+readiness without manual provisioning intervention. It becomes effective
+automatically upon matching human-reviewed publication of all revised Governance
+Constitution/secret-management, CLI law and Stack seed
+adoption/registration/procedure scope on their respective `main` branches. No
+later status edit, active marker or activation ceremony is required. Preserve
+the 2026-11-14 acceptance and existing published grants until that publication;
+this request authorizes preparation, not self-ratification or execution.
+
+**Five-seat amendment (2026-11-17):** Stack's unstable seed profile starts with
+a minimum of five seats, including default company/license setup, `capacity` and
+`sso_bootstrap`. Stack owns tenant desired state and ordering; generic
+`licenses ensure-capacity` still requires an explicit `--min-seats` and has no
+tenant-specific default. The five-seat profile passes `--min-seats 5`: grow only
+insufficient finite `max_seats` to 5; preserve 5, larger quotas and null
+(unlimited), commercial terms and all other quotas. Repeated capacity
+reconciliation is a noop. Do not change commercial pricing-plan minimums.
+**Owner:** CLI Engineering and Jetscale Platform Governance. **Rationale:**
+reproducible unstable setup with five seats without changing billing terms
+(Business Goal; SOC 2 CC8.1).
+
+This preparation is pending human ratification and matching publication of
+revised Governance Constitution/secret-management, CLI law and Stack seed
+adoption/registration/procedure on their respective `main` branches.
+
+<!-- prettier-ignore -->
+Five-seat scope takes effect automatically upon matching human-reviewed publication on Governance, CLI and Stack main.
+
+Local drafts grant no authority. Human review and commit ratify this amendment;
+until matched publication existing two-seat grants govern. No later status edit,
+marker or activation ceremony. Preserve the 2026-11-14 acceptance, the
+2026-11-16 amendment and existing published grants. Local five-seat examples,
+source and tests grant no live five-seat authority, self-ratification or
+delivery permission. Agents cannot ratify or publish this amendment. Addatech
+remains unchanged.
+
+CLI seed auth stages: capacity, auth_prepare, sso_activate and sso_bootstrap.
+
+CLI seed minimum seats: 5.
+
+The minimum-seat line is profile scope evidence, not an activation marker or
+execution grant. Five-seat selections require its exact published match in both
+Governance seed-auth sections, this section and Stack's base seed and seed-auth
+registrations, plus all existing human/runtime gates. Explicit legacy
+`auth.min_seats=2` selections remain supported within their existing published
+stage grants; missing five-seat scope must not disable those grants or silently
+upgrade them. Old three-stage law still cannot authorize bootstrap. Default
+company/license setup establishes at least five seats only under the existing
+absent-company atomic setup and reconciliation rules; an existing company
+without a license stays blocked. Grow existing eligible finite quotas below 5 to
+exactly 5, preserve quotas of 5 or more and null (unlimited), and change no
+catalog minimums, pricing terms or other quotas.
+
+Source implements `--login EMAIL --password-stdin`, `prepare basics`,
+`flags show|plan|apply` and the resource primitives below. This permits only
+Stack-mediated execution against `https://unstable.jetscale.ai` as
+`devops+unstable@jetscale.ai`. Only a qualified Stack wrapper may resolve
 `op://Everyone's Agents/JETSCALE_DEFAULT_ADMIN_PASSWORD (unstable)/password`
 inside the helper and pass it through an internal anonymous pipe. Credentials
 and temporary sessions stay in process memory; no secrets in arguments,
 environment, files, logs, capture or the session store. Interactive persistent
-login and credential-file fallback are excluded from this proposal.
+login and credential-file fallback are excluded from this amendment.
 
-Activation requires human-reviewed publication of the Governance Constitution
-and secret-management amendments and Stack runtime contract, plus human review
-and publication of applicable CLI law. Before any real secret, require synthetic
-helper qualification under the actual capture configuration and verified runtime
-provenance, identity, isolation, downstream effects, numeric bounds and
-recovery. A local uncommitted unstable-channel build is permitted input only,
-never provenance or authority. Login/signout may invalidate all operator
-sessions; that effect requires explicit authorization and coordination.
+Human review and commit of this text constitute ratification. **Effective:**
+automatically upon matching human-reviewed publication of Governance
+Constitution and secret-management seed-auth law, CLI law, and Stack seed
+adoption/registration/procedure on their respective `main` branches. No later
+status edit, active marker, second ratification or activation ceremony is
+required. Until that publication, existing published narrower authority remains
+binding. Acceptance does not substitute for publication or execution gates and
+adds no agent authority to commit or publish law. Stack's
+[seed registration](https://github.com/Jetscale-AI/Stack/blob/main/docs/operations/unstable-browser-contract.md#cli-seed-api-registration)
+and
+[seed procedure](https://github.com/Jetscale-AI/Stack/blob/main/docs/operations/unstable-cli-seed.md)
+own the authoritative execution scope, ordering, exact session budgets, bounds
+and recovery. These CLI primitives do not implement a seed orchestrator.
 
-Basics and feature flags each require their own bounded human authorization
-through existing APIs only. This grants no cloud onboarding, FOCUS setup or
-ingestion, BU creation, external-agent provisioning, production access,
-delivery, installation, staging, commit, push or tag rights. Supported flag keys
-do not expand those effects. Published browser-only credential authority and all
-narrower bans remain binding until the amendments are published; this proposal
-cannot authorize its own execution or ratification. See
-[Prepare Basics](docs/prepare-basics.md) and
+The registered auth profile is only `Unstable Jetscale` / `unstable-jetscale`,
+with explicit resolved company UUID and exact target `agent@jetscale.ai`.
+Company linkage is not privilege containment: the target becomes a platform-wide
+superadmin. Require an explicit human grant covering that privilege,
+invitation/email and seat effects, application-wide root auth impact and full
+company cascades. The operator and credential source remain unchanged; no
+target-user login source is added. All nine default seed stage names and
+selection rules remain unchanged; only the default/license and auth seat minimum
+changes under the publication condition. `sso_bootstrap` is opt-in and mutually
+exclusive with `capacity`, `auth_prepare`, `sso_activate` and the nine default
+seed stages. Preserve the legacy auth stages as opt-in, including their
+password-first requirement and prohibition on mixing the nine default stages.
+Existing basics and legacy flags retain their scoped authorization. The helper
+must fail closed for the new stage on old three-stage law, without re-disabling
+existing grants. Assessment-only and test-only requests remain narrow.
+
+The auth stages below describe the five-seat profile under the publication
+condition; the existing effective profile governs until matched publication:
+
+- `capacity`: fixed `auth.min_seats=5` through `licenses ensure-capacity` on the
+  existing eligible company license. Unlimited or larger/sufficient capacity is
+  a noop; grow only `max_seats`, never reduce it or alter commercial terms or
+  other quotas. This does not calculate occupancy or prove invitation
+  eligibility.
+- `auth_prepare`: create missing non-secret `AUTH.MULTI` and `AUTH.SSO.WORKOS`
+  rows DISABLED through generic `feature-flags`; never disable existing rows.
+  Use named `users get` / `users ensure-superuser` with explicit company to
+  invite the target or elevate an already ACTIVE, signup-complete matching user.
+  No company mapping is written here. Incomplete invitations remain incomplete;
+  the primitives do not complete signup or set passwords.
+- `sso_activate`: require completed target identity and password-first evidence;
+  establish effective `AUTH.MULTI`, then reconcile the exact provider
+  `OrganizationSSO`, then the existing `[Console] Jetscale` organization
+  mapping, then enable `AUTH.SSO.WORKOS`. Mapping reconciliation is
+  create-missing or exact-match noop only, using
+  `WORKOS_SSO_PROVIDER_TYPE_COMPANY_SETTING_KEY` and
+  `WORKOS_SSO_ORG_ID_COMPANY_SETTING_KEY`; conflicting mappings block. Inspect
+  `WORKOS_SSO_REQUIRED_COMPANY_SETTING_KEY` read-only. An absent row requires
+  deployed false-default evidence, not an assumption that absence means false.
+  Mapping creation can activate already-true SSO gates, so Stack must verify
+  impact, effective multi-auth and password preservation before that write.
+
+- `sso_bootstrap`: always ensure `auth.min_seats=5` quota-only on the existing
+  eligible license, create absent disabled non-secret `AUTH.MULTI` and
+  `AUTH.SSO.WORKOS` root/company rows, then ensure the exact company-linked
+  superadmin using the existing typed primitives. Invite an absent target once
+  with `SIGNUP_SUPERUSER`; reuse a matching `PENDING_ACTIVATION` identity and
+  valid unused invitation without resend. Preserve an existing completed
+  identity; only a matching signup-complete `ACTIVE` ordinary user may be
+  promoted. Conflicts block. No new CLI command or seed engine is required;
+  Stack owns orchestration.
+  - Optional SSO follows effective MULTI -> exact `OrganizationSSO` provider ->
+    existing `[Console] Jetscale` organization -> SSO. Use the same two mapping
+    keys, create-missing/exact-match-only reconciliation, mapping-activation
+    checks and read-only required-SSO inspection as above. Never disable
+    existing rows or change domains, trust or required-SSO policy.
+  - Before SSO configuration, require deployed shared web/MCP handler proof:
+    genuine first SSO completes the company-linked privileged identity,
+    preserves company/superadmin, sets `ACTIVE` and `signup_completed_at`,
+    consumes invitations and leaves the password hash absent. Require existing
+    IdP eligibility, isolated `unstable`/`unstable_user` deployment and deployed
+    WorkOS client/organization proof for both exact callbacks:
+    `https://unstable.jetscale.ai/auth/sso/callback` and
+    `https://unstable.jetscale.ai/oauth/sso/callback`. Local source/tests,
+    including an undelivered email-only fix, are not deployed behavior proof.
+  - No prior target password signup/login or prior web login is required; MCP
+    may be the first authentic SSO login. Preserve optional-password access in
+    every newly activated company, including other companies affected by roots;
+    required-SSO must be false with deployed absent-row default proof.
+
+Stack must require root impact evidence and exclusive writers before auth
+mutation. Other-company reads are limited to bounded required-SSO policy and the
+two auth flags, plus exact-email invitation-conflict metadata; no other-company
+writes or unrelated data reads. Generic `feature-flags` does not prove
+isolation, cascade completion or auth readiness. Legacy `flags` retains its
+four-key allowlist and is not an auth-stage surface; its safeguards do not
+transfer to generic commands.
+
+Before real credentials, qualify both binary and helper with synthetic secrets
+under the actual capture and transport configuration, and verify deployed
+compatibility, origin, identity, isolation, downstream effects and recovery.
+Preserve the nonzero actor and explicit superuser guard; no privilege
+self-provisioning. A local uncommitted unstable-channel build is permitted input
+only, never provenance or qualification. Login/signout may invalidate all
+operator sessions; that effect requires authorization and coordination.
+
+Auth commands require explicit HTTP/time caps and `--max-pages 1`, with one
+reserved cleanup attempt per command and final process-exit verification after
+signout. Stack owns exact per-command budgets and the overall 900-second limit,
+including a 300-second cleanup reserve, 100-descendant ceiling and 1,000
+combined charged-request ceiling, including authentication, previews, reads,
+writes and cleanup. Charge each enforced command HTTP ceiling before invocation,
+including its signout slot; reserve the worst-case remaining apply path before
+mutation, including phase rechecks, cascade and final readbacks. Never refund
+unused ceilings or reset accounting between phases. Lifecycle overhead is not
+the full command cost. These ceilings can block larger topology; per-command
+caps do not replace aggregate accounting. Use zero automatic retries and global
+exclusive-writer coordination. Reconcile uncertain writes through scoped reads,
+never replay; failed or unverified cleanup blocks further runtime work.
+
+Legacy auth completion requires fresh exact-email evidence of the pinned
+company, `is_superuser:true`, `status:ACTIVE` and non-null
+`signup_completed_at`, plus password-first verification through a separately
+authorized, qualified surface. Optional SSO is not a blocker for password-only
+completion. User/flag success proves neither password/SAML round trips nor later
+read-only MCP readiness; this amendment adds no OAuth/MCP setup or login source.
+
+For `sso_bootstrap`, verified configuration is "config ready awaiting first
+SSO", not `ACTIVE`, signup completion or login evidence. If optional SSO is
+omitted, report provisioning only, not SSO readiness. Genuine first SSO
+completion is a separately authorized login, not part of this provisioning
+stage; it requires no prior web login or target password signup/login.
+
+No auth-stage permission is added for disabling flags, required-SSO/domain/trust
+changes, reassignment, resend, direct user activation/forced signup completion,
+password setting/reset, signup-link scraping, SAML/OAuth bypass, WorkOS/IdP
+administration, external-agent provisioning, production access, infrastructure,
+delivery, installation, staging, commit, push or tags. Existing seed cloud/FOCUS
+and BU effects remain delegated by Stack under their separate human-started,
+private-file and credential-transfer constraints; this amendment neither expands
+nor removes that delegation. Preserve existing secret, filesystem, tenancy and
+delivery restrictions. No target credential source, provider administration,
+OAuth grants/MCP client setup or round-trip test authority is added. The direct
+activation ban does not prohibit separately authorized genuine first SSO
+completion. See [Prepare Basics](docs/prepare-basics.md) and
 [Feature Flags](docs/feature-flags.md) for implemented behavior and proof
 limits.
 
@@ -345,8 +529,8 @@ side effects (Business Goal; SOC 2 CC8.1).
 This proposal registers only GitHub Actions artifact builds in `Jetscale-ai/cli`
 through the single renamed receiver `.github/workflows/build-cli.yml`. It grants
 no new agent write permissions and is not a designated unstable Git-write
-exception. Existing agent commit, push, and tag prohibitions remain unchanged;
-only human review and commit can ratify this authority.
+exception. Merging to `main`, tags, and releases stay human-only; only human
+review and commit can ratify this authority.
 
 | Backend branch | CLI workflow ref | Channel    | Binary              | Artifact version             |
 | -------------- | ---------------- | ---------- | ------------------- | ---------------------------- |
@@ -436,8 +620,8 @@ live channel does not make it a stable release or authorize production access.
    covers only the old unstable-only receiver with synthetic provenance; it is
    ignored ephemeral evidence, not proof of the new path or durable upstream
    proof. Neither that pass, implemented source, nor this proposal ratifies
-   authority, activates CI, proves a new CI run, or grants agent commit/push/tag
-   authority.
+   authority, activates CI, proves a new CI run, or grants agents merge, tag, or
+   release authority.
 5. **Fail closed and recover:** Failed checks, mismatched run/attempt/SHA/hash,
    unknown source/consumer, secret exposure, or exhausted bounds stop
    publication. Do not upload a runnable binary after validation failure.
