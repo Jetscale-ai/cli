@@ -1,7 +1,7 @@
 # Resource Commands
 
 The `companies`, `business-units`, `plans`, `licenses`, `accounts`,
-`recommendations`, `cost-sources`, `feature-flags` and `api` commands are
+`recommendations`, `resources`, `cost-sources`, `feature-flags` and `api` commands are
 generic, tenant-agnostic primitives modeled on `gh` and `kubectl`. Environment
 intent (which company, plan, flags or accounts) belongs to the caller, for
 example Stack's `scripts/unstable-seed.py`.
@@ -61,6 +61,21 @@ example Stack's `scripts/unstable-seed.py`.
 | 5    | Unauthenticated, forbidden, refused or needs `--yes`    |
 | 6    | Timeout                                                 |
 | 7    | Drift: the resource exists but differs from the request |
+
+## Discovered resources
+
+`resources list` (aliases `resource`, `discovered-resources`) lists discovered
+cloud resources per account across AWS, Azure and GCP. It selects `--account`
+when given, otherwise the active account from `accounts use`, or every account
+in scope with `--all-accounts` (optionally narrowed by `--provider
+aws|azure|gcp`). `--status` accepts `active` (default), `inactive` or `all`, and
+`--limit` caps total rows (1–1000, default 100), stopping further pages and
+accounts once reached and printing a truncation note to stderr.
+
+Output projects curated metadata only (`id`, `cloud_account_id`, `provider`,
+`resource_id`, `resource_arn` on AWS, `name`, `resource_type`, `region`,
+`status`, `created_at`). Resource attributes and tags are excluded from both
+Backend field selection (`api_fields`) and CLI output.
 
 ## Recommendation regeneration
 

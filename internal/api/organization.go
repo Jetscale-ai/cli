@@ -60,7 +60,7 @@ func (c *Client) ListCompanies(ctx context.Context, filters map[string]string) (
 
 // ListCompanyIDs requires count-backed completeness and never exposes company metadata.
 func (c *Client) ListCompanyIDs(ctx context.Context) ([]Record, error) {
-	rows, err := c.listAllPages(ctx, c.gen.ListCompaniesApiV2OrganizationCompaniesGet, map[string]string{"api_fields": "id"}, true)
+	rows, _, err := c.listAllPages(ctx, c.gen.ListCompaniesApiV2OrganizationCompaniesGet, map[string]string{"api_fields": "id"}, true, 0)
 	if err != nil {
 		return nil, err
 	}

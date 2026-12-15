@@ -160,6 +160,7 @@ jetscale accounts use prod-us-east-1        # set active account
 jetscale system info -o json                # backend version info
 jetscale recommendations list --limit 10    # latest recommendations
 jetscale recommendations show <id>          # existing recommendation details
+jetscale resources list --limit 20          # discovered resources per account
 
 # Script-friendly
 jetscale auth whoami -o json | jq -r '.email'
@@ -254,6 +255,7 @@ Core commands (noun-verb; get also answers to show and view)
   jetscale business-units list|get|create          # alias: bu
   jetscale accounts list|get|link|status|wait|use|current
   jetscale recommendations list|get|sources|inspect|regenerate   # alias: recs
+  jetscale resources list                          # aliases: resource, discovered-resources
   jetscale cost-sources list|get|create|validate|enable
   jetscale feature-flags list|get|set              # --root | --company [--business-unit|--account]
   jetscale company-settings get|ensure

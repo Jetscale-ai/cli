@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var resourceGroups = []string{"companies", "business-units", "accounts", "recommendations", "cost-sources", "feature-flags", "plans", "licenses", "company-settings", "users", "api"}
+var resourceGroups = []string{"companies", "business-units", "accounts", "recommendations", "resources", "cost-sources", "feature-flags", "plans", "licenses", "company-settings", "users", "api"}
 
 func TestHelpShowsGroupsAndHidesDeprecatedCommands(t *testing.T) {
 	root := newRootCmd()
