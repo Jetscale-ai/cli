@@ -16,7 +16,6 @@ import (
 // Model routing, credentials, demo/debug, auth controls and generic JSON are
 // intentionally unsupported; they require separate effect/validation contracts.
 var basicsSettingTypes = map[string]generated.SystemSettingValueType{
-	"enable_langfuse":            "boolean",
 	"enable_caching":             "boolean",
 	"recommendation_temperature": "number",
 }
