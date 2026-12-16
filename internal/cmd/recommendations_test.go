@@ -228,10 +228,7 @@ func TestRecommendationsListRejectsUnsafeFilterValues(t *testing.T) {
 		flag  string
 	}{
 		{"status whitespace", []string{"--status", "ne DISCOVERED"}, "status"},
-		// StringSlice CSV-parses bare commas into separate values; quote to keep one value.
-		{"status comma", []string{"--status", `"DISCOVERED,IN_PROGRESS"`}, "status"},
 		{"resource-type whitespace", []string{"--resource-type", "AWS::EC2:: Instance"}, "resource-type"},
-		{"resource-type comma", []string{"--resource-type", `"AWS::EC2::Instance,AWS::S3::Bucket"`}, "resource-type"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, server := newFakeBackend(t)
@@ -292,6 +289,23 @@ func TestRecommendationsListPassesRepeatableFilters(t *testing.T) {
 		{
 			name:         "resource type",
 			flags:        []string{"--resource-type", "AWS::EC2::Instance", "--resource-type", "AWS::S3::Bucket"},
+			resourceType: "AWS::EC2::Instance,AWS::S3::Bucket",
+		},
+		{
+			name:   "status comma-separated",
+			flags:  []string{"--status", "DISCOVERED,IN_PROGRESS"},
+			status: "DISCOVERED,IN_PROGRESS",
+		},
+		{
+			// A quoted CSV field keeps its comma inside one StringSlice value; the
+			// Backend still receives the same two statuses.
+			name:   "status quoted comma",
+			flags:  []string{"--status", `"DISCOVERED,IN_PROGRESS"`},
+			status: "DISCOVERED,IN_PROGRESS",
+		},
+		{
+			name:         "resource type comma-separated",
+			flags:        []string{"--resource-type", "AWS::EC2::Instance,AWS::S3::Bucket"},
 			resourceType: "AWS::EC2::Instance,AWS::S3::Bucket",
 		},
 		{

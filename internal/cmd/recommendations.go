@@ -137,8 +137,8 @@ func newRecsListCmd() *cobra.Command {
 	cmd.Flags().Int("limit", 100, fmt.Sprintf("maximum rows (max %d)", maxRecommendationRows))
 	cmd.Flags().Bool("all-accounts", false, "ignore the active account and list every account in scope")
 	cmd.Flags().String("business-unit", "", "only accounts of this business unit (needs a company)")
-	cmd.Flags().StringSlice("status", nil, "raw Backend status (repeatable; DISCOVERED, IN_PROGRESS, COMPLETED, DISCARDED, POSTPONED, STALE; no filter when omitted)")
-	cmd.Flags().StringSlice("resource-type", nil, "cloud resource type (repeatable; no filter when omitted)")
+	cmd.Flags().StringSlice("status", nil, "raw Backend status (repeatable or comma-separated; DISCOVERED, IN_PROGRESS, COMPLETED, DISCARDED, POSTPONED, STALE; no filter when omitted)")
+	cmd.Flags().StringSlice("resource-type", nil, "cloud resource type (repeatable or comma-separated; no filter when omitted)")
 	return cmd
 }
 
@@ -172,8 +172,8 @@ func recommendationListFilters(cmd *cobra.Command) (map[string]string, error) {
 func recommendationFilterValues(cmd *cobra.Command, name string) ([]string, error) {
 	values := flagStrings(cmd, name)
 	for _, value := range values {
-		if strings.Contains(value, ",") || strings.ContainsFunc(value, unicode.IsSpace) {
-			return nil, usageError(fmt.Errorf("--%s value %q must not contain whitespace or commas", name, value))
+		if strings.ContainsFunc(value, unicode.IsSpace) {
+			return nil, usageError(fmt.Errorf("--%s value %q must not contain whitespace", name, value))
 		}
 	}
 	return values, nil

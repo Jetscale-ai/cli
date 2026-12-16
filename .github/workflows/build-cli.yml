@@ -114,7 +114,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: '1.25.8'
+          go-version: '1.26.11'
           cache: false
 
       - name: Fetch pinned tools, image, and locked dependencies
@@ -127,7 +127,7 @@ jobs:
           go mod download
           go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0 --version
           docker build --pull --tag "unstable-cli-sandbox:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" - <<'DOCKERFILE'
-          FROM golang:1.25.8-bookworm
+          FROM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
           RUN apt-get -o Acquire::Retries=0 update && \
               apt-get -o Acquire::Retries=0 install -y --no-install-recommends python3 && \
               rm -rf /var/lib/apt/lists/*
@@ -207,6 +207,7 @@ jobs:
           import hashlib
           import os
           from pathlib import Path
+          import re
           import stat
           import sys
 
@@ -219,6 +220,8 @@ jobs:
           evidence = temp / "verified-schema"
           original = object_value(parse_json(read_bounded(evidence / "provenance.json", MANIFEST_LIMIT)))
           channel, binary, version = build_identity(original.get("backend_branch"), original.get("cli_run_id"), original.get("cli_run_attempt"))
+          toolchain = re.findall(r"^toolchain (go[0-9]+\.[0-9]+\.[0-9]+)$", Path("go.mod").read_text(), re.MULTILINE)
+          require(len(toolchain) == 1, "go.mod must pin exactly one patched toolchain")
           require(original.get("cli_ref") == os.environ["GITHUB_REF"]
                   and original.get("cli_sha") == os.environ["GITHUB_SHA"], "Wrong CLI package context")
           limits = {
@@ -247,7 +250,7 @@ jobs:
               "binary_sha256": digest(data[binary]),
               "go_mod_sha256": digest(Path("go.mod").read_bytes()),
               "go_sum_sha256": digest(Path("go.sum").read_bytes()),
-              "generator_version": "v2.6.0", "go_version": "go version go1.25.8 linux/amd64",
+              "generator_version": "v2.6.0", "go_version": f"go version {toolchain[0]} linux/amd64",
               "platform": "linux/amd64", "channel": channel, "source_dirty": True,
               "binary_version": version,
           }
