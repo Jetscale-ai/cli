@@ -164,7 +164,7 @@ func (c *Client) Me() (MeUser, error) {
 }
 
 func (c *Client) ListBusinessUnits(companyID string) ([]BusinessUnit, error) {
-	resp, err := c.gen.ListBusinessUnitsApiV2OrganizationBusinessUnitsGetWithResponse(context.Background())
+	resp, err := c.gen.ListBusinessUnitsApiV2OrganizationBusinessUnitsGetWithResponse(context.Background(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("API request failed")
 	}

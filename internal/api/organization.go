@@ -244,8 +244,13 @@ func (c *Client) postJSON(ctx context.Context, payload any, do bodyCall) (Record
 
 var BusinessUnitFields = []string{"id", "name", "slug", "company", "description", "managed_agent", "status"}
 
+// listBusinessUnitsPage adapts the typed endpoint to basicsFetch/listCall; query editors set filters.
+func (c *Client) listBusinessUnitsPage(ctx context.Context, editors ...generated.RequestEditorFn) (*http.Response, error) {
+	return c.gen.ListBusinessUnitsApiV2OrganizationBusinessUnitsGet(ctx, nil, editors...)
+}
+
 func (c *Client) ListBusinessUnitsForCompany(ctx context.Context, companyID string) ([]Record, error) {
-	return c.listAll(ctx, c.gen.ListBusinessUnitsApiV2OrganizationBusinessUnitsGet, map[string]string{"company": "eq " + companyID})
+	return c.listAll(ctx, c.listBusinessUnitsPage, map[string]string{"company": "eq " + companyID})
 }
 
 // ResolveBusinessUnit accepts an ID, slug or exact name within one company.
