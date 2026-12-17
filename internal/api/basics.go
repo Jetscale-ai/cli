@@ -565,7 +565,7 @@ func (c *Client) basicsInspect(ctx context.Context, m BasicsManifest, r *BasicsR
 	if m.BusinessUnit == nil {
 		return s, nil
 	}
-	units, err := basicsList[basicsBU](ctx, c.gen.ListBusinessUnitsApiV2OrganizationBusinessUnitsGet, map[string]string{"company": "eq " + r.CompanyID, "slug": "eq " + m.BusinessUnit.Slug}, "id,company,name,slug,managed_agent")
+	units, err := basicsList[basicsBU](ctx, c.listBusinessUnitsPage, map[string]string{"company": "eq " + r.CompanyID, "slug": "eq " + m.BusinessUnit.Slug}, "id,company,name,slug,managed_agent")
 	if err != nil {
 		return s, err
 	}
@@ -837,7 +837,7 @@ func (c *Client) basicsFlagAction(ctx context.Context, scope, key string, s basi
 		}
 	}
 	if scope == "company" {
-		units, listErr := basicsList[basicsBU](ctx, c.gen.ListBusinessUnitsApiV2OrganizationBusinessUnitsGet, map[string]string{"company": "eq " + s.company.ID.String()}, "id,company,name,slug,managed_agent")
+		units, listErr := basicsList[basicsBU](ctx, c.listBusinessUnitsPage, map[string]string{"company": "eq " + s.company.ID.String()}, "id,company,name,slug,managed_agent")
 		if listErr != nil {
 			return a, listErr
 		}

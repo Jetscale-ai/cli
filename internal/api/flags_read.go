@@ -148,7 +148,7 @@ func (c *Client) flagsTopology(ctx context.Context, p FlagsProfile) (flagsTopolo
 	top.Units = []flagsEntity{}
 	top.Accounts = []flagsAccount{}
 	if p.BusinessUnit != nil || len(p.Flags.Company) > 0 || len(p.Flags.CloudAccounts) > 0 {
-		top.Units, err = flagsList[flagsEntity](ctx, c.gen.ListBusinessUnitsApiV2OrganizationBusinessUnitsGet, map[string]string{"company": "eq " + top.Company.ID.String()}, "id,company,name,slug")
+		top.Units, err = flagsList[flagsEntity](ctx, c.listBusinessUnitsPage, map[string]string{"company": "eq " + top.Company.ID.String()}, "id,company,name,slug")
 		if err != nil {
 			return top, err
 		}
