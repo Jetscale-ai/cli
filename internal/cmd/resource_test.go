@@ -93,6 +93,18 @@ func backendError(status int, name string) (int, any) {
 	}}
 }
 
+func backendErrorTopLevel(status int, name string) (int, any) {
+	return status, map[string]any{
+		"meta": map[string]any{"security": map[string]any{"required_permission": "SUPERUSER_REQUIRED", "granted": false}},
+		"data": map[string]any{
+			"error":         map[string]any{"api_error_name": name, "causes": []string{"internal detail that must not leak"}},
+			"error_title":   "internal title that must not leak",
+			"error_message": "internal message that must not leak",
+			"details":       "internal details that must not leak",
+		},
+	}
+}
+
 var unstableCompany = map[string]any{"id": testCompanyID, "name": "Unstable Jetscale", "slug": "unstable-jetscale", "domain_emails": []string{"jetscale.ai"}, "is_root": false}
 
 func (f *fakeBackend) withCompany() {

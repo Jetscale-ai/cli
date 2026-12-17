@@ -191,3 +191,86 @@ func TestCollectionPageContextDefaultAndNarrowing(t *testing.T) {
 		})
 	}
 }
+
+func TestAPIErrorReadsTopLevelAndFallsBackToDetailWithoutLeakingText(t *testing.T) {
+	const (
+		sentinelCause   = "sentinel-cause-must-not-leak"
+		sentinelTitle   = "sentinel-title-must-not-leak"
+		sentinelMessage = "sentinel-message-must-not-leak"
+		sentinelDetails = "sentinel-details-must-not-leak"
+	)
+
+	cases := []struct {
+		name     string
+		status   int
+		body     string
+		wantName string
+		wantPerm string
+	}{
+		{
+			name:   "top-level 422 focus_data_unavailable filters UNKNOWN permission",
+			status: http.StatusUnprocessableEntity,
+			body: `{"meta":{"resource":"focus_cost_attribution","security":{"required_permission":"UNKNOWN","granted":false}},` +
+				`"data":{"error":{"api_code":"API_E_422_FOCUS_DATA","api_error_name":"focus_data_unavailable","origin":"JETSCALE","causes":["` + sentinelCause + `"]},` +
+				`"error_title":"` + sentinelTitle + `","error_message":"` + sentinelMessage + `","details":"` + sentinelDetails + `"}}`,
+			wantName: "focus_data_unavailable",
+			wantPerm: "",
+		},
+		{
+			name:   "top-level 403 reads name and required permission",
+			status: http.StatusForbidden,
+			body: `{"meta":{"security":{"required_permission":"SUPERUSER_REQUIRED","granted":false}},` +
+				`"data":{"error":{"api_error_name":"GENERIC_PERMISSION_DENIED","causes":["` + sentinelCause + `"]},` +
+				`"error_title":"` + sentinelTitle + `","error_message":"` + sentinelMessage + `","details":"` + sentinelDetails + `"}}`,
+			wantName: "GENERIC_PERMISSION_DENIED",
+			wantPerm: "SUPERUSER_REQUIRED",
+		},
+		{
+			name:   "detail fallback still reads name and permission",
+			status: http.StatusForbidden,
+			body: `{"detail":{"meta":{"security":{"required_permission":"SUPERUSER_REQUIRED","granted":false}},` +
+				`"data":{"error":{"api_error_name":"DETAIL_DENIED","causes":["` + sentinelCause + `"]},` +
+				`"error_title":"` + sentinelTitle + `","error_message":"` + sentinelMessage + `","details":"` + sentinelDetails + `"}}}`,
+			wantName: "DETAIL_DENIED",
+			wantPerm: "SUPERUSER_REQUIRED",
+		},
+		{
+			name:   "detail fallback filters UNKNOWN permission",
+			status: http.StatusUnprocessableEntity,
+			body: `{"detail":{"meta":{"security":{"required_permission":"UNKNOWN","granted":false}},` +
+				`"data":{"error":{"api_error_name":"focus_data_unavailable"}}}}`,
+			wantName: "focus_data_unavailable",
+			wantPerm: "",
+		},
+		{
+			name:   "non-token error name with spaces is dropped",
+			status: http.StatusUnprocessableEntity,
+			body:   `{"data":{"error":{"api_error_name":"focus data unavailable"}}}`,
+		},
+		{
+			name:   "non-token error name with punctuation is dropped",
+			status: http.StatusUnprocessableEntity,
+			body:   `{"data":{"error":{"api_error_name":"bad/name!"}}}`,
+		},
+		{
+			name:   "overlong error name is dropped",
+			status: http.StatusUnprocessableEntity,
+			body:   `{"data":{"error":{"api_error_name":"` + strings.Repeat("a", 121) + `"}}}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ResponseError(tc.status, []byte(tc.body))
+			if got.Status != tc.status || got.Name != tc.wantName || got.RequiredPermission != tc.wantPerm {
+				t.Fatalf("got %+v, want status=%d name=%q perm=%q", got, tc.status, tc.wantName, tc.wantPerm)
+			}
+			msg := got.Error()
+			for _, sentinel := range []string{sentinelCause, sentinelTitle, sentinelMessage, sentinelDetails} {
+				if strings.Contains(msg, sentinel) {
+					t.Fatalf("sentinel %q leaked into Error(): %q", sentinel, msg)
+				}
+			}
+		})
+	}
+}

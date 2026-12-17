@@ -62,6 +62,18 @@ example Stack's `scripts/unstable-seed.py`.
 | 6    | Timeout                                                 |
 | 7    | Drift: the resource exists but differs from the request |
 
+### Backend error names
+
+Backend rejections carry the server's `api_error_name` (and
+`required_permission` when present, excluding `UNKNOWN`) in the `-o json` error
+object and stderr message, reading the top-level error envelope first and
+falling back to `detail.*`. Known status/name pairs add an operator hint without
+changing the exit code or reason:
+
+- HTTP 422 `focus_data_unavailable` (exit 1, `backend_rejected`): FOCUS cost
+  data is not available for the resource; inspect its FOCUS cost source with
+  `cost-sources list` and wait for `cost_focus` with `accounts wait`.
+
 ## Recommendation regeneration
 
 `recommendations regenerate <recommendation-id>` reruns an existing resource

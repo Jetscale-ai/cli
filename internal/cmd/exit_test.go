@@ -27,6 +27,8 @@ type exitCase struct {
 	reason    string
 	transient bool
 	fields    map[string]any
+	// message, when non-empty, asserts the exact error message.
+	message string
 	// try is a substring of the "Try:" hint; empty means no hint is printed.
 	try string
 }
@@ -36,6 +38,13 @@ func exitCases() []exitCase {
 	status := func(n int) map[string]any { return map[string]any{"status": n} }
 	return []exitCase{
 		{name: "400 backend rejected", err: &api.APIError{Status: 400}, code: ExitFailure, reason: "backend_rejected", fields: status(400)},
+		{
+			name: "400 focus_data_unavailable stays generic",
+			err:  &api.APIError{Status: 400, Name: "focus_data_unavailable"},
+			code: ExitFailure, reason: "backend_rejected",
+			fields:  map[string]any{"status": 400, "api_error_name": "focus_data_unavailable"},
+			message: "backend rejected the request (HTTP 400, focus_data_unavailable)",
+		},
 		{name: "401 unauthenticated", err: &api.APIError{Status: 401}, code: ExitForbidden, reason: "unauthenticated", fields: status(401), try: "auth login"},
 		{
 			name: "403 forbidden with name and permission",
@@ -46,6 +55,35 @@ func exitCases() []exitCase {
 		{name: "403 forbidden without name", err: &api.APIError{Status: 403}, code: ExitForbidden, reason: "forbidden", fields: status(403)},
 		{name: "404 backend not found", err: &api.APIError{Status: 404, Name: "NOT_FOUND"}, code: ExitNotFound, reason: "not_found", fields: map[string]any{"status": 404, "api_error_name": "NOT_FOUND"}},
 		{name: "409 conflict", err: &api.APIError{Status: 409, Name: "ALREADY_EXISTS"}, code: ExitConflict, reason: "conflict", fields: map[string]any{"status": 409, "api_error_name": "ALREADY_EXISTS"}},
+		{
+			name: "422 focus_data_unavailable",
+			err:  &api.APIError{Status: 422, Name: "focus_data_unavailable"},
+			code: ExitFailure, reason: "backend_rejected",
+			fields:  map[string]any{"status": 422, "api_error_name": "focus_data_unavailable"},
+			message: "FOCUS cost data is not available for this resource (HTTP 422, focus_data_unavailable)",
+			try:     "check its FOCUS cost source with jetscale cost-sources list --company <company>, then jetscale accounts wait <account> --company <company> --for cost_focus",
+		},
+		{
+			name: "422 REQUEST_VALIDATION_FAILED stays generic",
+			err:  &api.APIError{Status: 422, Name: "REQUEST_VALIDATION_FAILED"},
+			code: ExitFailure, reason: "backend_rejected",
+			fields:  map[string]any{"status": 422, "api_error_name": "REQUEST_VALIDATION_FAILED"},
+			message: "backend rejected the request (HTTP 422, REQUEST_VALIDATION_FAILED)",
+		},
+		{
+			name: "422 UNPROCESSABLE_ENTITY stays generic",
+			err:  &api.APIError{Status: 422, Name: "UNPROCESSABLE_ENTITY"},
+			code: ExitFailure, reason: "backend_rejected",
+			fields:  map[string]any{"status": 422, "api_error_name": "UNPROCESSABLE_ENTITY"},
+			message: "backend rejected the request (HTTP 422, UNPROCESSABLE_ENTITY)",
+		},
+		{
+			name: "422 nameless stays generic",
+			err:  &api.APIError{Status: 422},
+			code: ExitFailure, reason: "backend_rejected",
+			fields:  status(422),
+			message: "backend rejected the request (HTTP 422)",
+		},
 		{name: "429 rate limited", err: &api.APIError{Status: 429}, code: ExitFailure, reason: "backend_rejected", transient: true, fields: status(429)},
 		{name: "500 backend error", err: &api.APIError{Status: 500}, code: ExitFailure, reason: "backend_error", fields: status(500)},
 		{name: "502 bad gateway", err: &api.APIError{Status: 502}, code: ExitFailure, reason: "backend_error", transient: true, fields: status(502)},
@@ -175,8 +213,18 @@ func TestApiExitMapsEveryErrorClass(t *testing.T) {
 			if exit.Printed {
 				t.Fatal("a mapped API error has not printed a result document")
 			}
+			if tc.message != "" && exit.Error() != tc.message {
+				t.Fatalf("want message %q, got %q", tc.message, exit.Error())
+			}
 			if !errors.Is(got, tc.err) {
 				t.Fatalf("the original error must stay reachable through Unwrap: %v", got)
+			}
+			var wantAPI *api.APIError
+			if errors.As(tc.err, &wantAPI) {
+				var gotAPI *api.APIError
+				if !errors.As(got, &gotAPI) || gotAPI != wantAPI {
+					t.Fatalf("errors.As(*api.APIError) must still unwrap to %+v, got %+v", wantAPI, gotAPI)
+				}
 			}
 		})
 	}
@@ -223,6 +271,9 @@ func TestFinishWritesPublishedErrorEnvelopeForEveryErrorClass(t *testing.T) {
 			}
 			if body["message"] != mapped.Error() {
 				t.Fatalf("message must be the error text, got %v", body["message"])
+			}
+			if tc.message != "" && body["message"] != tc.message {
+				t.Fatalf("want message %q, got %v", tc.message, body["message"])
 			}
 			for key, value := range tc.fields {
 				if fmt.Sprint(body[key]) != fmt.Sprint(value) {
@@ -391,56 +442,120 @@ func TestCobraParseFailuresExitTwoThroughTheRealRoot(t *testing.T) {
 }
 
 func TestBackendStatusesMapOntoExitContractWithoutLeakingCauses(t *testing.T) {
-	for _, tc := range []struct {
-		status    int
-		code      int
-		reason    string
-		transient bool
+	fixtures := []struct {
+		name  string
+		build func(int, string) (int, any)
 	}{
-		{http.StatusUnauthorized, ExitForbidden, "unauthenticated", false},
-		{http.StatusForbidden, ExitForbidden, "forbidden", false},
-		{http.StatusNotFound, ExitNotFound, "not_found", false},
-		{http.StatusConflict, ExitConflict, "conflict", false},
-		{http.StatusTooManyRequests, ExitFailure, "backend_rejected", true},
-		{http.StatusInternalServerError, ExitFailure, "backend_error", false},
-		{http.StatusBadGateway, ExitFailure, "backend_error", true},
-		{http.StatusServiceUnavailable, ExitFailure, "backend_error", true},
-		{http.StatusGatewayTimeout, ExitFailure, "backend_error", true},
-	} {
-		t.Run(strconv.Itoa(tc.status), func(t *testing.T) {
-			f, server := newFakeBackend(t)
-			f.on("GET /api/v2/organization/companies", func(*http.Request, []byte) (int, any) {
-				return backendError(tc.status, "SOME_BACKEND_NAME")
-			})
-			stdout, stderr, code := run(t, server, "-o", "json", "companies", "list")
-			if code != tc.code {
-				t.Fatalf("HTTP %d must exit %d, got %d\n%s%s", tc.status, tc.code, code, stdout, stderr)
-			}
-			body := exitEnvelope(t, stdout)
-			if body["reason"] != tc.reason || body["transient"] != tc.transient || body["code"] != float64(tc.code) {
-				t.Fatalf("HTTP %d envelope disagrees with the contract: %v", tc.status, body)
-			}
-			if body["status"] != float64(tc.status) || body["api_error_name"] != "SOME_BACKEND_NAME" || body["required_permission"] != "SUPERUSER_REQUIRED" {
-				t.Fatalf("HTTP %d envelope must carry status, error name and permission: %v", tc.status, body)
-			}
-			wantMessage := "backend rejected the request (HTTP " + strconv.Itoa(tc.status) + ", SOME_BACKEND_NAME, requires SUPERUSER_REQUIRED)"
-			if body["message"] != wantMessage {
-				t.Fatalf("message must be the fixed rejection text: %v", body["message"])
-			}
-			if !strings.HasPrefix(stderr, "Error: "+wantMessage+"\n") {
-				t.Fatalf("stderr must lead with the fixed rejection text: %q", stderr)
-			}
-			if leaked := stdout + stderr; strings.Contains(leaked, "internal detail") || strings.Contains(leaked, "causes") {
-				t.Fatalf("backend causes leaked into output: %s", leaked)
-			}
-			hint, _ := body["try"].(string)
-			if tc.status == http.StatusUnauthorized {
-				if !strings.HasSuffix(hint, " auth login") || !strings.Contains(stderr, "Try: "+hint+"\n") {
-					t.Fatalf("401 must hint auth login: %q %q", hint, stderr)
-				}
-			} else if hint != "" || strings.Contains(stderr, "Try:") {
-				t.Fatalf("only 401 has a hint here: %q %q", hint, stderr)
+		{"detail", backendError},
+		{"top_level", backendErrorTopLevel},
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			for _, tc := range []struct {
+				status    int
+				code      int
+				reason    string
+				transient bool
+			}{
+				{http.StatusUnauthorized, ExitForbidden, "unauthenticated", false},
+				{http.StatusForbidden, ExitForbidden, "forbidden", false},
+				{http.StatusNotFound, ExitNotFound, "not_found", false},
+				{http.StatusConflict, ExitConflict, "conflict", false},
+				{http.StatusTooManyRequests, ExitFailure, "backend_rejected", true},
+				{http.StatusInternalServerError, ExitFailure, "backend_error", false},
+				{http.StatusBadGateway, ExitFailure, "backend_error", true},
+				{http.StatusServiceUnavailable, ExitFailure, "backend_error", true},
+				{http.StatusGatewayTimeout, ExitFailure, "backend_error", true},
+			} {
+				t.Run(strconv.Itoa(tc.status), func(t *testing.T) {
+					f, server := newFakeBackend(t)
+					f.on("GET /api/v2/organization/companies", func(*http.Request, []byte) (int, any) {
+						return fixture.build(tc.status, "SOME_BACKEND_NAME")
+					})
+					stdout, stderr, code := run(t, server, "-o", "json", "companies", "list")
+					if code != tc.code {
+						t.Fatalf("HTTP %d must exit %d, got %d\n%s%s", tc.status, tc.code, code, stdout, stderr)
+					}
+					body := exitEnvelope(t, stdout)
+					if body["reason"] != tc.reason || body["transient"] != tc.transient || body["code"] != float64(tc.code) {
+						t.Fatalf("HTTP %d envelope disagrees with the contract: %v", tc.status, body)
+					}
+					if body["status"] != float64(tc.status) || body["api_error_name"] != "SOME_BACKEND_NAME" || body["required_permission"] != "SUPERUSER_REQUIRED" {
+						t.Fatalf("HTTP %d envelope must carry status, error name and permission: %v", tc.status, body)
+					}
+					wantMessage := "backend rejected the request (HTTP " + strconv.Itoa(tc.status) + ", SOME_BACKEND_NAME, requires SUPERUSER_REQUIRED)"
+					if body["message"] != wantMessage {
+						t.Fatalf("message must be the fixed rejection text: %v", body["message"])
+					}
+					if !strings.HasPrefix(stderr, "Error: "+wantMessage+"\n") {
+						t.Fatalf("stderr must lead with the fixed rejection text: %q", stderr)
+					}
+					if leaked := stdout + stderr; strings.Contains(leaked, "internal detail") || strings.Contains(leaked, "internal title") || strings.Contains(leaked, "internal message") || strings.Contains(leaked, "internal details") || strings.Contains(leaked, "causes") {
+						t.Fatalf("backend free text leaked into output: %s", leaked)
+					}
+					hint, _ := body["try"].(string)
+					if tc.status == http.StatusUnauthorized {
+						if !strings.HasSuffix(hint, " auth login") || !strings.Contains(stderr, "Try: "+hint+"\n") {
+							t.Fatalf("401 must hint auth login: %q %q", hint, stderr)
+						}
+					} else if hint != "" || strings.Contains(stderr, "Try:") {
+						t.Fatalf("only 401 has a hint here: %q %q", hint, stderr)
+					}
+				})
 			}
 		})
+	}
+}
+
+func TestAPICmdFocusDataUnavailable422EndToEnd(t *testing.T) {
+	const (
+		inspectionPath  = "/api/v2/cloud/recommendation-agent-operations/11111111-1111-4111-8111-111111111111/sources/focus-cost-attribution/inspection"
+		sentinelCause   = "sentinel-cause-secret"
+		sentinelTitle   = "sentinel-title-secret"
+		sentinelMessage = "sentinel-message-secret"
+		sentinelDetails = "sentinel-details-secret"
+	)
+
+	f, server := newFakeBackend(t)
+	f.on("GET "+inspectionPath, func(r *http.Request, _ []byte) (int, any) {
+		if got := r.URL.Query().Get("evidence_basis"); got != "persisted_generation" {
+			t.Errorf("unexpected evidence_basis query: %q", got)
+		}
+		return http.StatusUnprocessableEntity, map[string]any{
+			"meta": map[string]any{
+				"resource": "focus_cost_attribution",
+				"security": map[string]any{"required_permission": "UNKNOWN", "granted": false},
+			},
+			"data": map[string]any{
+				"error": map[string]any{
+					"api_code":       "API_E_422_FOCUS_DATA",
+					"api_error_name": "focus_data_unavailable",
+					"origin":         "JETSCALE",
+					"causes":         []string{sentinelCause},
+				},
+				"error_title":   sentinelTitle,
+				"error_message": sentinelMessage,
+				"details":       sentinelDetails,
+			},
+		}
+	})
+
+	stdout, stderr, code := run(t, server, "api", inspectionPath+"?evidence_basis=persisted_generation")
+	if code != ExitFailure {
+		t.Fatalf("want exit %d, got %d\nstdout=%s\nstderr=%s", ExitFailure, code, stdout, stderr)
+	}
+	wantStderr := "Error: FOCUS cost data is not available for this resource (HTTP 422, focus_data_unavailable)\n" +
+		"Try: check its FOCUS cost source with jetscale cost-sources list --company <company>, then jetscale accounts wait <account> --company <company> --for cost_focus\n"
+	if stderr != wantStderr {
+		t.Fatalf("stderr mismatch:\nwant:\n%s\ngot:\n%s", wantStderr, stderr)
+	}
+	for _, sentinel := range []string{sentinelCause, sentinelTitle, sentinelMessage, sentinelDetails} {
+		if strings.Contains(stderr, sentinel) {
+			t.Fatalf("sentinel %q leaked into stderr: %q", sentinel, stderr)
+		}
+	}
+	raw, ok := decode(t, stdout).(map[string]any)
+	if !ok || raw["data"] == nil || raw["meta"] == nil {
+		t.Fatalf("jetscale api raw passthrough must remain unchanged: %s", stdout)
 	}
 }

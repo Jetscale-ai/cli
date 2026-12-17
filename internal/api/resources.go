@@ -218,23 +218,31 @@ func decodeResponse(response *http.Response) (json.RawMessage, error) {
 
 func apiError(status int, body []byte) *APIError {
 	e := &APIError{Status: status}
+	type payload struct {
+		Meta struct {
+			Security struct {
+				RequiredPermission string `json:"required_permission"`
+			} `json:"security"`
+		} `json:"meta"`
+		Data struct {
+			Error struct {
+				Name string `json:"api_error_name"`
+			} `json:"error"`
+		} `json:"data"`
+	}
 	var envelope struct {
-		Detail struct {
-			Meta struct {
-				Security struct {
-					RequiredPermission string `json:"required_permission"`
-				} `json:"security"`
-			} `json:"meta"`
-			Data struct {
-				Error struct {
-					Name string `json:"api_error_name"`
-				} `json:"error"`
-			} `json:"data"`
-		} `json:"detail"`
+		payload
+		Detail payload `json:"detail"`
 	}
 	if json.Unmarshal(body, &envelope) == nil {
-		e.Name = boundedToken(envelope.Detail.Data.Error.Name)
-		if p := boundedToken(envelope.Detail.Meta.Security.RequiredPermission); p != "UNKNOWN" {
+		if name := boundedToken(envelope.Data.Error.Name); name != "" {
+			e.Name = name
+		} else {
+			e.Name = boundedToken(envelope.Detail.Data.Error.Name)
+		}
+		if p := boundedToken(envelope.Meta.Security.RequiredPermission); p != "" && p != "UNKNOWN" {
+			e.RequiredPermission = p
+		} else if p := boundedToken(envelope.Detail.Meta.Security.RequiredPermission); p != "" && p != "UNKNOWN" {
 			e.RequiredPermission = p
 		}
 	}
