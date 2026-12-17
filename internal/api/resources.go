@@ -292,10 +292,11 @@ type listCall func(context.Context, ...generated.RequestEditorFn) (*http.Respons
 // changes size mid-read, repeats an ID or exceeds the page bound fails rather
 // than returning a partial answer that could be mistaken for absence.
 func (c *Client) listAll(ctx context.Context, fetch listCall, filters map[string]string) ([]Record, error) {
-	return c.listAllPages(ctx, fetch, filters, false)
+	items, _, err := c.listAllPages(ctx, fetch, filters, false, 0)
+	return items, err
 }
 
-func (c *Client) listAllPages(ctx context.Context, fetch listCall, filters map[string]string, requireTotal bool) ([]Record, error) {
+func (c *Client) listAllPages(ctx context.Context, fetch listCall, filters map[string]string, requireTotal bool, maxItems int) ([]Record, int, error) {
 	items := []Record{}
 	seen := map[string]bool{}
 	total := -1
@@ -305,7 +306,7 @@ func (c *Client) listAllPages(ctx context.Context, fetch listCall, filters map[s
 			return fetch(ctx, listQuery(filters, offset))
 		})
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		var envelope struct {
 			Data []Record `json:"data"`
@@ -314,39 +315,42 @@ func (c *Client) listAllPages(ctx context.Context, fetch listCall, filters map[s
 			} `json:"meta"`
 		}
 		if json.Unmarshal(body, &envelope) != nil || envelope.Data == nil || (requireTotal && envelope.Meta.Total == nil) {
-			return nil, ErrInvalidResponse
+			return nil, 0, ErrInvalidResponse
 		}
 		if envelope.Meta.Total != nil {
 			if *envelope.Meta.Total < 0 {
-				return nil, ErrInvalidResponse
+				return nil, 0, ErrInvalidResponse
 			}
 			if total >= 0 && total != *envelope.Meta.Total {
-				return nil, errors.New("collection changed while reading; retry the read")
+				return nil, 0, errors.New("collection changed while reading; retry the read")
 			}
 			total = *envelope.Meta.Total
 		}
 		for _, item := range envelope.Data {
 			id := item.ID()
 			if id == "" || seen[id] {
-				return nil, ErrInvalidResponse
+				return nil, 0, ErrInvalidResponse
 			}
 			seen[id] = true
 			items = append(items, item)
 		}
 		if total >= 0 && len(items) > total {
-			return nil, ErrInvalidResponse
+			return nil, 0, ErrInvalidResponse
+		}
+		if maxItems > 0 && len(items) >= maxItems {
+			return items[:maxItems], total, nil
 		}
 		if total >= 0 && len(items) == total {
-			return items, nil
+			return items, total, nil
 		}
 		if len(envelope.Data) < resourcePageSize {
 			if total >= 0 && len(items) != total {
-				return nil, errors.New("incomplete collection")
+				return nil, 0, errors.New("incomplete collection")
 			}
-			return items, nil
+			return items, total, nil
 		}
 	}
-	return nil, ErrPageBound
+	return nil, 0, ErrPageBound
 }
 
 func listQuery(filters map[string]string, offset int) generated.RequestEditorFn {
