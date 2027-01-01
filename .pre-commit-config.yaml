@@ -30,7 +30,7 @@ repos:
   # Markdown Linting
   # ------------------------------------------------------------------
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.22.1
+    rev: v0.25.0
     hooks:
       - id: markdownlint-cli2
         args: [--fix]
@@ -50,7 +50,7 @@ repos:
   # Spell Checking
   # ------------------------------------------------------------------
   - repo: https://github.com/codespell-project/codespell
-    rev: v2.4.2
+    rev: v2.4.3
     hooks:
       - id: codespell
         args:
@@ -61,7 +61,7 @@ repos:
   # Go: Lint + Test
   # ------------------------------------------------------------------
   - repo: https://github.com/golangci/golangci-lint
-    rev: v2.12.0
+    rev: v2.16.0
     hooks:
       - id: golangci-lint-full
         name: golangci-lint
