@@ -20,17 +20,19 @@ func newRecommendationsCmd() *cobra.Command {
 		Aliases: []string{"recs", "rec", "recommendation"},
 		Short:   "Read recommendations and the evidence they used",
 		GroupID: groupCore,
-		Long: `Read the latest recommendation versions per cloud account and the evidence
-sources (for example FOCUS cost attribution) each one used.
+		Long: `Read the latest recommendation versions per cloud account, the versions
+recorded for a recommendation, and the evidence sources (for example FOCUS cost
+attribution) each one used.
 
 list covers the active account (accounts use) or --account when set, and
 otherwise every account of the company.`,
 		Example: `  jetscale recommendations list --company unstable-jetscale
   jetscale recs list --account 402289717651 -o json
+  jetscale recommendations versions <recommendation-id>
   jetscale recommendations sources <recommendation-id>`,
 	}
 	addResourceFlags(cmd, true)
-	cmd.AddCommand(newRecsListCmd(), newRecsGetCmd(), newRecsSourcesCmd(), newRecsInspectCmd(), newRecsRegenerateCmd())
+	cmd.AddCommand(newRecsListCmd(), newRecsGetCmd(), newRecsVersionsCmd(), newRecsSourcesCmd(), newRecsInspectCmd(), newRecsRegenerateCmd())
 	return cmd
 }
 
@@ -152,6 +154,48 @@ func newRecsGetCmd() *cobra.Command {
 				return apiExit(err)
 			}
 			return run.record(rec.Project(api.RecommendationFields...))
+		},
+	}
+}
+
+func newRecsVersionsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "versions <recommendation-id>",
+		Short:   "List the versions recorded for a recommendation",
+		Args:    exactArgs(1),
+		Example: `  jetscale recommendations versions 3f2c0a6e-0000-4000-8000-000000000000 -o json`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			run, err := startResource(cmd)
+			if err != nil {
+				return err
+			}
+			defer run.cancel()
+			versions, err := run.client.RecommendationVersions(run.ctx, args[0])
+			if err != nil {
+				return apiExit(err)
+			}
+			if run.quiet {
+				for _, v := range versions {
+					if id := v.ID(); id != "" {
+						_, _ = fmt.Fprintln(run.out.Out, id)
+					}
+				}
+				return nil
+			}
+			if run.out.Format == output.Table && len(versions) == 0 {
+				_, err := fmt.Fprintln(run.out.Out, "No versions found.")
+				return err
+			}
+			rows := make([]interface{}, 0, len(versions))
+			for _, v := range versions {
+				rows = append(rows, v)
+			}
+			return run.out.Print(rows, []output.Column{
+				column("Version", "version"),
+				column("Status", "status"),
+				column("Created", "created_at"),
+				column("ID", "id"),
+			})
 		},
 	}
 }
