@@ -152,7 +152,7 @@ func DomainState(freshness Record, domain string) (state string, summary Record)
 	return "", nil
 }
 
-var RecommendationFields = []string{"id", "cloud_account", "title", "status", "category", "resource_type", "estimated_monthly_savings", "currency", "created_at", "updated_at", "version", "generation_status", "freshness_status", "stale_at", "resource_version_id"}
+var RecommendationFields = []string{"resource_name", "current_resource_type", "estimated_saving", "cloud_source_account_id", "id", "status", "currency", "created_at", "updated_at", "version", "freshness_status", "stale_at", "resource_version_id"}
 
 // LatestRecommendations lists the latest recommendation versions for one account.
 // filters are raw model-field query params; nil leaves the list unfiltered.

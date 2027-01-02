@@ -250,7 +250,7 @@ func TestRecommendationsListOmitsStatusWhenUnset(t *testing.T) {
 				t.Errorf("omitted filters must not send %s: %s", key, r.URL.RawQuery)
 			}
 		}
-		return list(map[string]any{"id": "rec-unfiltered", "title": "Resize", "status": "POSTPONED"})
+		return list(map[string]any{"id": "rec-unfiltered", "resource_name": "Resize", "current_resource_type": "m5.large", "estimated_saving": 120.5, "cloud_source_account_id": "402289717651", "status": "POSTPONED"})
 	})
 	stdout, stderr, code := run(t, server, "--company", "unstable-jetscale", "--account", testAccountID, "recommendations", "list")
 	if code != 0 {
@@ -318,7 +318,7 @@ func TestRecommendationsListPassesRepeatableFiltersOnAccountRoute(t *testing.T) 
 				if _, ok := r.URL.Query()["resource_type"]; ok {
 					t.Errorf("must not send resource_type: %s", r.URL.RawQuery)
 				}
-				return list(map[string]any{"id": "rec-filtered", "title": "Resize", "status": "DISCOVERED"})
+				return list(map[string]any{"id": "rec-filtered", "resource_name": "Resize", "current_resource_type": "m5.large", "estimated_saving": 120.5, "cloud_source_account_id": "402289717651", "status": "DISCOVERED"})
 			})
 			args := append([]string{"--company", "unstable-jetscale", "--account", testAccountID}, tc.flags...)
 			args = append(args, "recommendations", "list")
@@ -341,11 +341,11 @@ func TestRecommendationsListJSONIncludesFreshnessFields(t *testing.T) {
 	_, server, _ := recommendationListBackend(t, func(*http.Request) (int, any) {
 		return list(
 			map[string]any{
-				"id": freshID, "title": "Resize", "status": "DISCOVERED",
+				"id": freshID, "resource_name": "Resize", "status": "DISCOVERED",
 				"freshness_status": "CURRENT", "stale_at": staleAt, "resource_version_id": versionID,
 			},
 			map[string]any{
-				"id": legacyID, "title": "Legacy", "status": "DISCOVERED",
+				"id": legacyID, "resource_name": "Legacy", "status": "DISCOVERED",
 				"freshness_status": nil, "stale_at": nil, "resource_version_id": nil,
 			},
 		)
@@ -380,7 +380,7 @@ func TestRecommendationsListJSONIncludesFreshnessFields(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("table list failed: %d %s %s", code, table, stderr)
 	}
-	for _, text := range []string{"TITLE", "STATUS", "ACCOUNT", "ID"} {
+	for _, text := range []string{"RESOURCE", "STATUS", "ACCOUNT", "ID"} {
 		if !strings.Contains(table, text) {
 			t.Errorf("table missing %s: %s", text, table)
 		}
@@ -392,12 +392,47 @@ func TestRecommendationsListJSONIncludesFreshnessFields(t *testing.T) {
 	}
 }
 
+func TestRecommendationsListJSONUsesRealBackendKeys(t *testing.T) {
+	_, server, _ := recommendationListBackend(t, func(*http.Request) (int, any) {
+		return list(map[string]any{
+			"id":                      "rec-real",
+			"resource_name":           "web-api-prod",
+			"current_resource_type":   "m5.xlarge",
+			"estimated_saving":        1250.5,
+			"cloud_source_account_id": "402289717651",
+			"status":                  "DISCOVERED",
+		})
+	})
+	stdout, stderr, code := run(t, server, "-o", "json", "--company", "unstable-jetscale", "--account", testAccountID, "recommendations", "list")
+	if code != 0 {
+		t.Fatalf("json list failed: %d %s %s", code, stdout, stderr)
+	}
+	rows := decode(t, stdout).([]any)
+	if len(rows) != 1 {
+		t.Fatalf("expected one row: %s", stdout)
+	}
+	row := rows[0].(map[string]any)
+	if row["resource_name"] != "web-api-prod" {
+		t.Errorf("resource_name: got %#v, want %q", row["resource_name"], "web-api-prod")
+	}
+	for _, key := range []string{"current_resource_type", "estimated_saving", "cloud_source_account_id"} {
+		if _, ok := row[key]; !ok {
+			t.Errorf("row missing real Backend key %s: %s", key, stdout)
+		}
+	}
+	for _, key := range []string{"title", "estimated_monthly_savings", "generation_status"} {
+		if _, ok := row[key]; ok {
+			t.Errorf("row must not contain removed key %s: %s", key, stdout)
+		}
+	}
+}
+
 func TestRecommendationsListLimitCapsRows(t *testing.T) {
 	_, server, _ := recommendationListBackend(t, func(*http.Request) (int, any) {
 		return list(
-			map[string]any{"id": "rec-1", "title": "One", "status": "DISCOVERED"},
-			map[string]any{"id": "rec-2", "title": "Two", "status": "DISCOVERED"},
-			map[string]any{"id": "rec-3", "title": "Three", "status": "DISCOVERED"},
+			map[string]any{"id": "rec-1", "resource_name": "One", "status": "DISCOVERED"},
+			map[string]any{"id": "rec-2", "resource_name": "Two", "status": "DISCOVERED"},
+			map[string]any{"id": "rec-3", "resource_name": "Three", "status": "DISCOVERED"},
 		)
 	})
 	stdout, stderr, code := run(t, server, "-o", "json", "--company", "unstable-jetscale", "--account", testAccountID, "--limit", "2", "recommendations", "list")
