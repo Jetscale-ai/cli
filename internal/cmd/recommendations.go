@@ -34,7 +34,7 @@ otherwise every account of the company.`,
 	return cmd
 }
 
-var recommendationColumns = []output.Column{column("Title", "title"), column("Status", "status"), column("Account", "cloud_account_id"), column("ID", "id")}
+var recommendationColumns = []output.Column{column("Resource", "resource_name"), column("Status", "status"), column("Account", "cloud_account_id"), column("ID", "id")}
 
 func newRecsListCmd() *cobra.Command {
 	cmd := &cobra.Command{
