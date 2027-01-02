@@ -682,3 +682,175 @@ func TestRecommendationReadsRejectMissingArgumentsBeforeAccess(t *testing.T) {
 		})
 	}
 }
+
+func recommendationVersionsBackend(t *testing.T) (*fakeBackend, *httptest.Server, string) {
+	t.Helper()
+	f, server := newFakeBackend(t)
+	const endpoint = "GET " + readRecommendationPath + readRecommendationID + "/versions"
+	f.on(endpoint, func(*http.Request, []byte) (int, any) {
+		return list(
+			map[string]any{
+				"id":         "11111111-1111-4111-8111-111111111111",
+				"version":    3,
+				"status":     "COMPLETED",
+				"created_at": "2026-04-02T10:00:00Z",
+			},
+			map[string]any{
+				"id":         "22222222-2222-4222-8222-222222222222",
+				"version":    2,
+				"status":     "COMPLETED",
+				"created_at": "2026-04-01T10:00:00Z",
+			},
+		)
+	})
+	return f, server, endpoint
+}
+
+func TestRecommendationsVersionsPrintsJSONAndTable(t *testing.T) {
+	f, server, endpoint := recommendationVersionsBackend(t)
+	stdout, stderr, code := run(t, server, "-o", "json", "recommendations", "versions", readRecommendationID)
+	if code != 0 {
+		t.Fatalf("json versions failed: %d %s %s", code, stdout, stderr)
+	}
+	rows, ok := decode(t, stdout).([]any)
+	if !ok || len(rows) != 2 {
+		t.Fatalf("JSON must be an array with one object per version: %s", stdout)
+	}
+	for i, want := range []map[string]any{
+		{
+			"id":         "11111111-1111-4111-8111-111111111111",
+			"version":    float64(3),
+			"status":     "COMPLETED",
+			"created_at": "2026-04-02T10:00:00Z",
+		},
+		{
+			"id":         "22222222-2222-4222-8222-222222222222",
+			"version":    float64(2),
+			"status":     "COMPLETED",
+			"created_at": "2026-04-01T10:00:00Z",
+		},
+	} {
+		if got := rows[i].(map[string]any); !reflect.DeepEqual(got, want) {
+			t.Errorf("version %d: got %v, want %v", i, got, want)
+		}
+	}
+	if f.count(endpoint) != 1 {
+		t.Fatalf("versions must read once, got %d", f.count(endpoint))
+	}
+
+	table, stderr, code := run(t, server, "recommendations", "versions", readRecommendationID)
+	if code != 0 {
+		t.Fatalf("table versions failed: %d %s %s", code, table, stderr)
+	}
+	for _, text := range []string{"VERSION", "STATUS", "CREATED", "ID"} {
+		if !strings.Contains(table, text) {
+			t.Errorf("table missing %q: %s", text, table)
+		}
+	}
+	for i, want := range []struct {
+		version string
+		id      string
+	}{
+		{"3", "11111111-1111-4111-8111-111111111111"},
+		{"2", "22222222-2222-4222-8222-222222222222"},
+	} {
+		found := false
+		for _, line := range strings.Split(table, "\n") {
+			if strings.Contains(line, want.id) {
+				found = true
+				if !strings.Contains(line, want.version) {
+					t.Errorf("version row %d missing version %s: %s", i, want.version, line)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("table missing id %s: %s", want.id, table)
+		}
+	}
+}
+
+func TestRecommendationsVersionsEmptyListIsExplicit(t *testing.T) {
+	f, server := newFakeBackend(t)
+	const endpoint = "GET " + readRecommendationPath + readRecommendationID + "/versions"
+	f.on(endpoint, func(*http.Request, []byte) (int, any) { return list() })
+
+	stdout, stderr, code := run(t, server, "recommendations", "versions", readRecommendationID)
+	if code != 0 || !strings.Contains(stdout, "No versions found.") {
+		t.Fatalf("empty table must say so and exit 0: %d %q %q", code, stdout, stderr)
+	}
+	stdout, stderr, code = run(t, server, "-o", "json", "recommendations", "versions", readRecommendationID)
+	if code != 0 || strings.TrimSpace(stdout) != "[]" {
+		t.Fatalf("empty JSON must be [] and exit 0: %d %q %q", code, stdout, stderr)
+	}
+	if f.count(endpoint) != 2 {
+		t.Fatalf("each invocation must read once, got %d", f.count(endpoint))
+	}
+}
+
+func TestRecommendationsVersionsQuietPrintsOnlyIDs(t *testing.T) {
+	f, server, endpoint := recommendationVersionsBackend(t)
+	stdout, stderr, code := run(t, server, "recommendations", "versions", readRecommendationID, "-q")
+	if code != 0 {
+		t.Fatalf("quiet versions failed: %d %s %s", code, stdout, stderr)
+	}
+	if want := "11111111-1111-4111-8111-111111111111\n22222222-2222-4222-8222-222222222222\n"; stdout != want {
+		t.Fatalf("-q must print only version IDs, one per line: got %q, want %q", stdout, want)
+	}
+	if f.count(endpoint) != 1 {
+		t.Fatalf("versions must read once, got %d", f.count(endpoint))
+	}
+}
+
+func TestRecommendationsVersionsRejectsInvalidIDBeforeAccess(t *testing.T) {
+	f, server := newFakeBackend(t)
+	stdout, stderr, code := run(t, server, "-o", "json", "recommendations", "versions", "not-a-uuid")
+	if code != ExitNotFound {
+		t.Fatalf("invalid recommendation ID must exit %d: %d %s %s", ExitNotFound, code, stdout, stderr)
+	}
+	if !strings.Contains(stderr, `recommendation "not-a-uuid" not found`) {
+		t.Errorf("invalid ID must use the standard not-found message: %q", stderr)
+	}
+	if body := decode(t, stdout).(map[string]any)["error"].(map[string]any); body["reason"] != "not_found" {
+		t.Errorf("invalid ID must report reason not_found: %v", body)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.requests) != 0 {
+		t.Fatalf("invalid recommendation ID must not access the Backend: %v", f.requests)
+	}
+}
+
+func TestRecommendationsVersionsBackendErrorsExitNonZero(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		apiErr string
+		code   int
+		reason string
+	}{
+		{"not found", http.StatusNotFound, "NOT_FOUND", ExitNotFound, "not_found"},
+		{"server error", http.StatusInternalServerError, "INTERNAL_ERROR", ExitFailure, "backend_error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, server := newFakeBackend(t)
+			const endpoint = "GET " + readRecommendationPath + readRecommendationID + "/versions"
+			f.on(endpoint, func(*http.Request, []byte) (int, any) {
+				return backendError(tc.status, tc.apiErr)
+			})
+			stdout, stderr, code := run(t, server, "-o", "json", "recommendations", "versions", readRecommendationID)
+			if code != tc.code {
+				t.Fatalf("Backend %d must exit %d: %d %s %s", tc.status, tc.code, code, stdout, stderr)
+			}
+			body := decode(t, stdout).(map[string]any)["error"].(map[string]any)
+			if body["reason"] != tc.reason || body["status"] != float64(tc.status) || body["transient"] != false {
+				t.Errorf("Backend %d must map to the CLI error contract: %v", tc.status, body)
+			}
+			if strings.Contains(stdout+stderr, "internal detail") {
+				t.Errorf("Backend causes leaked into output: %s %s", stdout, stderr)
+			}
+			if f.count(endpoint) != 1 {
+				t.Errorf("a failed read must not be retried: %d requests to %s", f.count(endpoint), endpoint)
+			}
+		})
+	}
+}

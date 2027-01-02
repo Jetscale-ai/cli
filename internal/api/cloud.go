@@ -211,6 +211,37 @@ func (c *Client) RecommendationSources(ctx context.Context, recommendationID str
 	return []Record{record}, nil
 }
 
+// RecommendationVersions lists the versions recorded for a recommendation.
+func (c *Client) RecommendationVersions(ctx context.Context, recommendationID string) ([]Record, error) {
+	id, ok := resourceUUID(recommendationID)
+	if !ok {
+		return nil, &NotFoundError{Resource: "recommendation", Selector: recommendationID}
+	}
+	body, err := c.read(ctx, func(ctx context.Context) (*http.Response, error) {
+		return c.gen.GetCustomRecommendationVersionsApiV2CloudCustomRecommendationsCustomRecommendationIdVersionsGet(ctx, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if records, listErr := dataRecords(body); listErr == nil {
+		return records, nil
+	}
+	record, err := dataRecord(body)
+	if err != nil {
+		return nil, err
+	}
+	if nested, ok := record["versions"].([]any); ok {
+		out := []Record{}
+		for _, item := range nested {
+			if m, ok := item.(map[string]any); ok {
+				out = append(out, Record(m))
+			}
+		}
+		return out, nil
+	}
+	return []Record{record}, nil
+}
+
 func (c *Client) InspectRecommendationSource(ctx context.Context, recommendationID, sourceKey string) (Record, error) {
 	id, ok := resourceUUID(recommendationID)
 	if !ok {
